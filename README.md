@@ -69,7 +69,7 @@ Just want our crash-patched UE4SS build for *Dead as Disco* without Marquee?
 
 Marquee is **display-only** for lyrics: it reads local `.lrc` files and **never fetches, generates, or bundles copyrighted lyrics**.
 
-At boot, Marquee writes a catalog manifest of all built-in and imported songs to `ue4ss/Mods/Marquee/Scripts/data/lyrics/_catalog.jsonl`. The companion CLI **[dadtool](https://github.com/sudravirodhin/dadtool-importer)** reads `_catalog.jsonl` and generates synced `<key>.lrc` files directly into `ue4ss/Mods/Marquee/Scripts/data/lyrics/` (including optional Romaji transliteration and `startSongOffset` baking). The full on-disk contract is documented in [`docs/IMPORTER_LRC_SPEC.md`](docs/IMPORTER_LRC_SPEC.md).
+At boot, Marquee writes a catalog manifest of all built-in and imported songs to `ue4ss/Mods/Marquee/Scripts/data/lyrics/_catalog.jsonl`. The companion CLI **[dadtool-importer](https://github.com/sudravirodhin/dadtool-importer)** reads `_catalog.jsonl` and generates synced `<key>.lrc` files directly into `ue4ss/Mods/Marquee/Scripts/data/lyrics/` (including optional Romaji transliteration and `startSongOffset` baking). The full on-disk contract is documented in [`docs/IMPORTER_LRC_SPEC.md`](docs/IMPORTER_LRC_SPEC.md).
 
 ## Keybinds
 
@@ -98,7 +98,7 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 | `LYRICS_ALIGNMENT` | `"top"` | Screen anchor for the lyrics bar (`"top"`, `"bottom"`, `"center"`, etc.). |
 | `LYRICS_OFFSET_SEC` | `0.0` | Global lyric timing offset in seconds (per-song nudges stack on top). |
 | `LYRICS_FONT_SIZE` | `20` | Active lyric line font size (`LYRICS_NEXT_FONT_SIZE = 13` for upcoming preview). |
-| `LYRICS_DUMP_CATALOG` | `true` | Dump `_catalog.jsonl` at boot for `dadtool` lyric generation. |
+| `LYRICS_DUMP_CATALOG` | `true` | Dump `_catalog.jsonl` at boot for `dadtool-importer` lyric generation. |
 | `LYRICS_DISABLE_ON_CHALLENGES` | `false` | Skip lyrics on challenge/infinite maps if desired. |
 | `POLL_SYNC_IN_GAME` | `false` | Poll live Sync attributes during gameplay (still captured at song end). |
 | `LEVELING_ENABLED` | `true` | Track persistent XP, levels, and titles across sessions. |
@@ -153,7 +153,7 @@ Marquee is engineered to stay invisible on frame times:
 **Credits & Lineage:**
 - Originally derived from **[DiscoTracker](https://github.com/lucashort7/dad-performance-tracker)** by **hort (`lucashort7`)** — MIT License.
 - Marquee architecture, synced lyrics engine, score/telemetry polling pivot, leveling, Career Stats, Hitch Autopsy profiler, and custom UE4SS patches by **Gregory Conroy** ([@sudravirodhin](https://github.com/sudravirodhin)).
-- Companion song importer & offline lyrics generator: **[dadtool](https://github.com/sudravirodhin/dadtool-importer)**.
+- Companion song importer & offline lyrics generator: **[dadtool-importer](https://github.com/sudravirodhin/dadtool-importer)**.
 
 **License:**
 - Released under the **MIT License** — see [`LICENSE`](LICENSE).
