@@ -1,9 +1,7 @@
 --[[ leveling.lua — XP + levels for Marquee.
 
-  XP = cumulative lifetime combat score, weighted by rhythm sync x(0.75 + 0.5*avgSync)
-       (sync = the game's own "perfect-timing" gauge, MusicSyncMeter; 0 -> x0.75,
-       0.5 -> x1.0, 1.0 -> x1.25). 20 dance-themed levels on an escalating threshold curve.
-       See dad-combat-stats-api. NOT accuracy/miss based — that was the old Osu! model.
+  XP = cumulative lifetime combat score across completed songs.
+  20 dance-themed levels on an escalating threshold curve.
 
   Persists to data/profile.json (separate from per-song performance_history). --]]
 local M = {}
@@ -11,6 +9,8 @@ local M = {}
 local json = require("utils.json")
 local log = require("utils.log")
 local cfg = require("config")
+local hud_utils = require("utils.hud_utils")
+local perf = require("utils.perf")
 
 local PROFILE_PATH = "./ue4ss/Mods/Marquee/Scripts/data/profile.json"
 
@@ -29,12 +29,8 @@ local THRESHOLDS = cfg.LEVEL_THRESHOLDS or {
   5800000, 7800000, 10400000, 13500000, 17500000, 22500000, 29000000, 37000000, 47000000, 60000000,
 }
 
--- pretty 1,234,567
-function M.Commafy(n)
-  n = math.floor(tonumber(n) or 0)
-  local s = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
-  return (s:gsub("^,", ""))
-end
+-- pretty 1,234,567 (shared helper)
+M.Commafy = hud_utils.Commafy
 
 function M.Title(level)
   level = math.max(1, math.min(math.floor(level or 1), MAX_LEVEL))
@@ -69,27 +65,45 @@ end
 
 --[[ ---- profile persistence ---- ]]
 local function loadProfile()
-  local f = io.open(PROFILE_PATH, "r")
-  if not f then return nil end   -- absent -> caller seeds from history
+  local t0 = perf.Begin()
+  perf.Count("diskRead", 1)
+  local f = io.open(PROFILE_PATH, "rb")
+  if not f then
+    perf.End("leveling_io", t0)
+    return nil
+  end   -- absent -> caller seeds from history
   local c = f:read("*all"); f:close()
-  if not c or c == "" then return { xp = 0, level = 1 } end
+  if not c or c == "" then
+    perf.End("leveling_io", t0)
+    return { xp = 0, level = 1 }
+  end
   local ok, data = pcall(json.decode, c)
+  perf.End("leveling_io", t0)
   if not ok or type(data) ~= "table" then return { xp = 0, level = 1 } end
   return { xp = tonumber(data.xp) or 0, level = tonumber(data.level) or 1 }
 end
 
 local function saveProfile(p)
+  local t0 = perf.Begin()
+  perf.Count("diskWrite", 1)
   local ok, c = pcall(json.encode, p)
-  if not ok then return end
+  if not ok then
+    perf.End("leveling_io", t0)
+    return
+  end
   local tmp = PROFILE_PATH .. ".tmp"
-  local f = io.open(tmp, "w")
-  if not f then return end
+  local f = io.open(tmp, "wb")
+  if not f then
+    perf.End("leveling_io", t0)
+    return
+  end
   f:write(c); f:close()
   os.remove(PROFILE_PATH)
   if not os.rename(tmp, PROFILE_PATH) then
-    local g = io.open(PROFILE_PATH, "w")
+    local g = io.open(PROFILE_PATH, "wb")
     if g then g:write(c); g:close() end
   end
+  perf.End("leveling_io", t0)
 end
 
 -- One-time seed: convert existing PB history into starting XP (1-to-1 from score).

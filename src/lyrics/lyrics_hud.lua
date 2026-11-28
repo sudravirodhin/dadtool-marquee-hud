@@ -7,6 +7,7 @@ local M = {}
 local umg_factory = require("utils.umg_factory")
 local hud_utils = require("utils.hud_utils")
 local cfg = require("config")
+local perf = require("utils.perf")
 
 M.widget = nil
 M.curText = nil
@@ -14,6 +15,15 @@ M.nextText = nil
 M._active = true
 M._lastCur, M._lastNext = nil, nil
 M._vis = nil   -- cached widget visibility — avoids widget:GetVisibility(), which throws on UE4SS v4.0.0
+M._opacity = nil
+
+local function call_set_justification(tb, j)
+  tb:SetJustification(j)
+end
+
+local function call_is_valid(w)
+  return w:IsValid()
+end
 
 function M.Create()
   M.Destroy()
@@ -24,6 +34,7 @@ function M.Create()
   local border = umg_factory.CreateBorder(canvas, "LyricsBorder", {
     brushColor = hud_utils.FLinearColor(0, 0, 0, 0.28),
     padding = { Left = 18, Top = 6, Right = 18, Bottom = 6 },
+    noAutoAdd = true,
   })
   local vBox = umg_factory.CreateVerticalBox(border, "LyricsVBox")
 
@@ -44,7 +55,6 @@ function M.Create()
     outline = { size = 1, color = hud_utils.FLinearColor(0, 0, 0, 1) },
   })
   -- center each line within the bar (ETextJustify::Center = 1)
-  local function call_set_justification(tb, j) tb:SetJustification(j) end
   pcall(call_set_justification, cur, 1)
   pcall(call_set_justification, nxt, 1)
 
@@ -54,6 +64,7 @@ function M.Create()
 
   hud.Visibility = hud_utils.Visibility.HIDDEN
   M._vis = hud_utils.Visibility.HIDDEN
+  M._opacity = 1
   hud:AddToViewport(998)
   M.widget = hud
 end
@@ -62,12 +73,10 @@ local function call_set_visibility(w, vis)
   w:SetVisibility(vis)
 end
 
-local function call_set_visibility_prop(w, vis)
-  w.Visibility = vis
-end
-
 local function call_remove_from_parent(w)
-  w:RemoveFromParent()
+  if w:IsValid() then
+    w:RemoveFromParent()
+  end
 end
 
 local function call_set_text(tb, fText)
@@ -84,14 +93,10 @@ end
 
 function M.SetVisibility(v)
   if not M.widget or not M.widget:IsValid() then return end
-  -- Track visibility in Lua instead of calling widget:GetVisibility(). On UE4SS v4.0.0
-  -- that getter throws, and being un-pcall'd it silently killed the whole lyrics Tick
-  -- (the bar loaded its lines but never un-hid). Set via BOTH the method and the property
-  -- — the property is what the other HUDs use and it renders correctly on v4.0.0.
   if M._vis == v then return end
   M._vis = v
+  perf.Count("setVis", 1)
   pcall(call_set_visibility, M.widget, v)
-  pcall(call_set_visibility_prop, M.widget, v)
 end
 
 function M.Hide()
@@ -101,13 +106,15 @@ end
 -- Remove the karaoke bar from the viewport entirely (used between songs and when a
 -- song has no lyrics) so nothing lingers/draws when there's nothing to show.
 function M.Destroy()
-  if M.widget then
+  if M.widget and M.widget:IsValid() then
     pcall(call_remove_from_parent, M.widget)
   end
   M.widget = nil
   M.curText = nil
   M.nextText = nil
   M._lastCur, M._lastNext = nil, nil
+  M._vis = nil
+  M._opacity = nil
 end
 
 function M.SetActive(on)
@@ -117,6 +124,7 @@ end
 
 local function update_cur_text(cur)
   if M.curText:IsValid() then
+    perf.Count("setText", 1)
     M.curText:SetText(umg_factory.ToFText(cur))
     M.curText:SetVisibility(hud_utils.Visibility.VISIBLE)
   end
@@ -124,6 +132,7 @@ end
 
 local function update_next_text(nxt)
   if M.nextText:IsValid() then
+    perf.Count("setText", 1)
     M.nextText:SetText(umg_factory.ToFText(nxt))
     M.nextText:SetVisibility((nxt ~= "") and hud_utils.Visibility.VISIBLE or hud_utils.Visibility.COLLAPSED)
   end
@@ -141,6 +150,7 @@ function M.Update(currentText, nextText)
     return
   end
 
+  local t0 = perf.Begin()
   local nxt = nextText or ""
   if cur ~= M._lastCur then
     pcall(update_cur_text, cur)
@@ -151,21 +161,31 @@ function M.Update(currentText, nextText)
     M._lastNext = nxt
   end
   M.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
+  perf.End("lyrics_draw", t0)
 end
 
 function M.SetOpacity(alpha)
   if not M.widget or not M.widget:IsValid() then return end
+  if M._opacity == alpha then return end
+  M._opacity = alpha
+  perf.Count("setOpacity", 1)
   pcall(call_set_render_opacity, M.widget, alpha)
 end
 
 local function show_notice_cur(text)
-  M.curText:SetText(umg_factory.ToFText(text or ""))
-  M.curText:SetVisibility(hud_utils.Visibility.VISIBLE)
+  if M.curText and M.curText:IsValid() then
+    perf.Count("setText", 1)
+    M.curText:SetText(umg_factory.ToFText(text or ""))
+    M.curText:SetVisibility(hud_utils.Visibility.VISIBLE)
+  end
 end
 
 local function show_notice_next()
-  M.nextText:SetText(umg_factory.ToFText(""))
-  M.nextText:SetVisibility(hud_utils.Visibility.COLLAPSED)
+  if M.nextText and M.nextText:IsValid() then
+    perf.Count("setText", 1)
+    M.nextText:SetText(umg_factory.ToFText(""))
+    M.nextText:SetVisibility(hud_utils.Visibility.COLLAPSED)
+  end
 end
 
 -- Show a transient message on the bar (e.g. "lyrics not found"); the fade is driven
@@ -178,6 +198,12 @@ function M.ShowNotice(text)
   pcall(show_notice_next)
   M._lastCur, M._lastNext = nil, nil
   M.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
+end
+
+function M.IsAlive()
+  if not M.widget or M._vis == nil then return false end
+  local ok, valid = pcall(call_is_valid, M.widget)
+  return ok and valid == true
 end
 
 function M.IsValid()

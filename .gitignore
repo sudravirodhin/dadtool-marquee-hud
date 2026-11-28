@@ -7,6 +7,9 @@ _catalog.jsonl
 **/data/*.json
 performance_history.json
 profile.json
+_hitch_autopsy.log
+*.perf.log
+_tick_stage.txt
 
 # ── Marquee: don't bundle UE4SS — install it separately (see README) ──
 assets/

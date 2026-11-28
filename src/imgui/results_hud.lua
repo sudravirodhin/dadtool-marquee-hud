@@ -7,6 +7,7 @@ local umg_factory = require("utils.umg_factory")
 local hud_utils = require("utils.hud_utils")
 local log = require("utils.log")
 local cfg = require("config")
+local perf = require("utils.perf")
 local leveling = nil
 do local ok, m = pcall(require, "leveling.leveling"); if ok then leveling = m end end
 
@@ -138,7 +139,7 @@ local function renderRightColumn(container, s)
 			size = 52, text = string.format("Lv%d", lv.level),
 			color = hud_utils.FSlateColor(rgb[1], rgb[2], rgb[3], 1),
 			fontPath = "/Game/Pagoda/UI/Fonts/Visual_Font.Visual_Font",
-			skewAmount = 0.1, shadowOffset = { X = 3, Y = 3 }, shadowColor = hud_utils.FLinearColor(0, 0, 0, 1),
+			skew = 0.1, shadowOffset = { X = 3, Y = 3 }, shadowColor = hud_utils.FLinearColor(0, 0, 0, 1),
 		})
 		umg_factory.CreateTextBlock(box, "LevelTitle", {
 			size = 16, text = tostring(lv.title or ""),
@@ -190,18 +191,23 @@ end
 
 --[[ ============ CORE ============ --]]
 function M.Show(summary)
+	local t0 = perf.Begin()
 	summary = summary or {}
 	if M.resultsWidget and M.resultsWidget:IsValid() then
 		pcall(function() M.resultsWidget:RemoveFromParent() end)
 	end
 
 	local hud = umg_factory.CreateHUD("ResultsHUD")
-	if not hud then return end
+	if not hud then
+		perf.End("results_draw", t0)
+		return
+	end
 
 	local canvas = umg_factory.CreateCanvas(hud.WidgetTree, "ResultsCanvas")
 	local border = umg_factory.CreateBorder(canvas, "ResultsBorder", {
 		brushColor = hud_utils.FLinearColor(0, 0, 0, 0.5),
 		padding = { Left = 40, Top = 20, Right = 40, Bottom = 20 },
+		noAutoAdd = true,
 	})
 	local mainVBox = umg_factory.CreateVerticalBox(border, "ResultsMainVBox")
 
@@ -209,7 +215,10 @@ function M.Show(summary)
 
 	local columnsHBox = umg_factory.CreateHorizontalBox(mainVBox, "ColumnsHBox")
 	renderLeftColumn(columnsHBox, summary)
-	umg_factory.CreateTextBlock(columnsHBox, "ColumnSpacer", { size = 40, text = "      " })
+	umg_factory.CreateBorder(columnsHBox, "ColumnSpacer", {
+		brushColor = hud_utils.FLinearColor(0, 0, 0, 0),
+		padding = { Left = 28, Top = 0, Right = 28, Bottom = 0 },
+	})
 	renderRightColumn(columnsHBox, summary)
 	umg_factory.ApplyAlignment(canvas, border, cfg.RESULTS_ALIGNMENT or "center",
 		{ X = cfg.RESULTS_POS_X or 0, Y = cfg.RESULTS_POS_Y or 40 })
@@ -217,6 +226,7 @@ function M.Show(summary)
 	hud.Visibility = hud_utils.Visibility.HITTESTINVISIBLE
 	hud:AddToViewport(1000)
 	M.resultsWidget = hud
+	perf.End("results_draw", t0)
 end
 
 function M.Hide()

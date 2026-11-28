@@ -68,6 +68,7 @@ function M.Show()
   local border = umg_factory.CreateBorder(canvas, "StatsBorder", {
     brushColor = hud_utils.FLinearColor(0, 0, 0, 0.6),
     padding = { Left = 64, Top = 26, Right = 64, Bottom = 26 },
+    noAutoAdd = true,
   })
   local vBox = umg_factory.CreateVerticalBox(border, "StatsVBox")
 

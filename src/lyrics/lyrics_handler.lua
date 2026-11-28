@@ -18,21 +18,19 @@ local engine = require("lyrics.lyrics_engine")
 local lyrics_hud = require("lyrics.lyrics_hud")
 local hud_handler = require("handlers.hud_handler")
 local hud_utils = require("utils.hud_utils")
-local UEHelpers = require("UEHelpers")
-
-
+local game_handles = require("utils.game_handles")
+local perf = require("utils.perf")
 
 -- DEBUG: last Tick stage, written to a file so a native crash localizes precisely.
 local STAGE = "./ue4ss/Mods/Marquee/Scripts/data/lyrics/_tick_stage.txt"
 local function mark(s)
   if not cfg.LYRICS_DEBUG then return end   -- off by default: no per-tick disk I/O
-  local f = io.open(STAGE, "w")
+  local f = io.open(STAGE, "wb")
   if f then f:write(tostring(s)); f:close() end
 end
 
 M.enabled = (cfg.LYRICS_ENABLED ~= false)
 M._tickCount = 0
-M._subsys = nil
 M._active = false   -- a song WITH lyrics is currently loaded
 
 -- "lyrics not found" notice: hold at full, then fade out (counted in Tick ticks)
@@ -42,10 +40,10 @@ M._notice = 0   -- remaining notice ticks (hold+fade); 0 = inactive
 M._songKey = nil
 M._songOffset = 0   -- per-song lyric offset (sec): + = lyrics earlier
 M._offsetReadout = 0
+M._lastMetaSig = nil
+M._resolvedMetaKey = nil
 
-local function call_is_valid(o)
-  return o:IsValid()
-end
+local is_indexable = hud_utils.is_indexable
 
 local function call_is_song_playing(subsys)
   return subsys:IsSongPlaying()
@@ -55,38 +53,10 @@ local function call_get_timeline_position(subsys)
   return subsys:GetTimelinePosition()
 end
 
-local function is_indexable(obj)
-  if not obj then return false end
-  local t = type(obj)
-  if t == "table" then return true end
-  if t == "userdata" then
-    local ok, res = pcall(call_is_valid, obj)
-    return not ok or res == true
-  end
-  return false
-end
-
-local function getMapId()
-  local id = nil
-  pcall(function()
-    local world = UEHelpers.GetWorld()
-    if world and is_indexable(world) and world:IsValid() then
-      id = world:GetFullName()
-    end
-  end)
-  return id
-end
-
-
-local function getSubsys()
-  if M._subsys and M._subsys:IsValid() then return M._subsys end
-  local insts = FindAllOf("PagodaMusicSubsystem")
-  M._subsys = (insts and insts[1]) or nil
-  return M._subsys
-end
-
 function M.ClearCache()
-  M._subsys = nil
+  game_handles.ClearAll()
+  M._lastMetaSig = nil
+  M._resolvedMetaKey = nil
 end
 
 function M.EnsureUI()
@@ -95,8 +65,13 @@ function M.EnsureUI()
   end
 end
 
+local function make_meta_sig(state)
+  return tostring(state.SongUniqueID or "") .. "|" .. tostring(state.AssetPath or "") .. "|" .. tostring(state.SongName or "")
+end
+
 function M.OnSongStart(state)
   if not M.enabled then return end
+  local t0 = perf.Begin()
   engine.Clear()
   M._active = false
   M._tickCount = 0
@@ -104,11 +79,21 @@ function M.OnSongStart(state)
   M._songKey = nil
   M._songOffset = 0
   M._offsetReadout = 0
+  M._lastMarkedCur = nil
+
+  M._lastMetaSig = state and make_meta_sig(state) or nil
+  if not state or not state.SongName or state.SongName == "" or state.SongName == "No Song" or state.SongName == "Unknown" then
+    lyrics_hud.Hide()
+    perf.End("lyrics_load", t0)
+    return
+  end
 
   local info = resolver.Resolve(state)
+  M._resolvedMetaKey = info and info.key or nil
   if not info then
     log.debug("[lyrics] could not resolve current song")
     lyrics_hud.Hide()   -- nothing to show; never leave a bar from the prior song
+    perf.End("lyrics_load", t0)
     return
   end
 
@@ -118,7 +103,7 @@ function M.OnSongStart(state)
   -- Skip lyrics completely on challenge / infinite maps to prevent timing drift issues
   if cfg.LYRICS_DISABLE_ON_CHALLENGES == true then
     local isChallenge = false
-    local map = getMapId()
+    local map = game_handles.GetMapId()
     if map then
       local low = map:lower()
       local ch_names = cfg.CHALLENGE_MAP_NAMES or { "challenge" }
@@ -133,12 +118,14 @@ function M.OnSongStart(state)
     if isChallenge then
       log.info("[lyrics] challenge map detected, skipping lyrics")
       lyrics_hud.Hide()
+      perf.End("lyrics_load", t0)
       return
     end
   end
 
   -- Load + parse BEFORE drawing anything: the karaoke bar is created only when we
   -- actually have lyrics (or a brief notice to show), never just to sit there empty.
+  perf.Count("diskRead", 1)
   local text = store.LoadLrc(info.key)
   local parsed = text and lrc.parse(text) or nil
   if parsed and #parsed.lines > 0 then
@@ -156,6 +143,7 @@ function M.OnSongStart(state)
     end
     log.info(string.format("[lyrics] loaded %d lines for '%s' (key=%s)",
       #parsed.lines, tostring(info.title), info.key))
+    perf.End("lyrics_load", t0)
     return
   end
 
@@ -173,40 +161,55 @@ function M.OnSongStart(state)
   -- No cached LRC. dadtool works off the boot catalog manifest (_catalog.jsonl), which already
   -- lists every song — so we no longer queue individual songs here; just note it for the log.
   log.debug("[lyrics] no synced lyrics for key=" .. info.key)
+  perf.End("lyrics_load", t0)
 end
 
 function M.OnSongEnd()
   engine.Clear()
   M._active = false
   M._notice = 0
+  M._lastMarkedCur = nil
   lyrics_hud.Hide()   -- HIDE not destroy: reuse the bar across songs to avoid create/destroy churn
                       -- (avoids rebuilding the bar every song); GC'd on map change anyway
 end
 
-function M.Tick()
-  if not M.enabled then return end
-  if not hud_handler or hud_handler.CurrentState ~= hud_handler.States.IN_GAME then return end
+function M.OnWorldChanged()
+  engine.Clear()
+  M._active = false
+  M._notice = 0
+  M._lastMarkedCur = nil
+  M._lastMetaSig = nil
+  M._resolvedMetaKey = nil
+  lyrics_hud.Destroy()
+end
 
+function M.Tick(state)
+  if not M.enabled then return nil end
+  if not hud_handler or hud_handler.CurrentState ~= hud_handler.States.IN_GAME then return nil end
+
+  local t0 = perf.Begin()
   M._tickCount = (M._tickCount or 0) + 1
 
-  -- 1. Refresh metadata (poll early in the song to capture late-loading metadata)
-  local state = _G.__SessionAggAccuracy
+  -- Only re-resolve song key when underlying metadata actually changed
+  state = state or _G.__SessionAggAccuracy
   if state then
-    -- Try to refresh for the first ~5 seconds (80 ticks) to avoid ongoing CPU overhead
-    if M._tickCount < 80 and _G.CaptureSongMetadata then
-      pcall(_G.CaptureSongMetadata)
-    end
-
-    -- 2. Detect song changes or late-loading song metadata (reload lyrics if key changes)
-    local info = resolver.Resolve(state)
-    local key = info and info.key or nil
-    if key and key ~= M._songKey then
-      log.info(string.format("[lyrics] song key changed (%s -> %s), reloading lyrics...", tostring(M._songKey), tostring(key)))
-      M.OnSongStart(state)
+    local sig = make_meta_sig(state)
+    if sig ~= M._lastMetaSig then
+      M._lastMetaSig = sig
+      local info = resolver.Resolve(state)
+      local key = info and info.key or nil
+      M._resolvedMetaKey = key
+      if key and key ~= M._songKey then
+        log.info(string.format("[lyrics] song key changed (%s -> %s), reloading lyrics...", tostring(M._songKey), tostring(key)))
+        M.OnSongStart(state)
+      end
     end
   end
 
-  if not lyrics_hud.IsValid() then return end
+  if not lyrics_hud.IsAlive() then
+    perf.End("lyrics_tick", t0)
+    return nil
+  end
 
   -- fade the transient notice (runs even when no song lyrics are active)
   if M._notice > 0 then
@@ -217,26 +220,35 @@ function M.Tick()
       lyrics_hud.SetOpacity(1)
       lyrics_hud.Hide()   -- reuse the bar; the lyric Tick re-shows it below when lyrics are active
     end
-    return   -- while a notice is showing it takes precedence over lyric display
+    perf.End("lyrics_tick", t0)
+    return nil   -- while a notice is showing it takes precedence over lyric display
   end
 
-  if not M._active then return end
+  if not M._active then
+    perf.End("lyrics_tick", t0)
+    return nil
+  end
 
-  local subsys = getSubsys()
-  if not subsys then return end
-
-  -- Instrument EVERY tick (whole song) so a crash localizes precisely:
-  --   marker == "done …"  -> last lyrics tick finished; crash was NOT in lyrics
-  --   marker == a stage    -> crash WAS in lyrics, at that exact call (+ time/line)
+  local subsys = game_handles.GetMusicSubsystem()
+  if not subsys then
+    perf.End("lyrics_tick", t0)
+    return nil
+  end
 
   -- Only touch the playhead while the song is actually PLAYING (count-in not ready).
   local playingOk, playing = pcall(call_is_song_playing, subsys)
-  if not playingOk or not playing then return end
+  if not playingOk or not playing then
+    perf.End("lyrics_tick", t0)
+    return nil
+  end
 
-  local ok, pos = pcall(call_get_timeline_position, subsys)
-  if not ok or type(pos) ~= "number" then return end
-  pos = pos + (cfg.LYRICS_OFFSET_SEC or 0) + (M._songOffset or 0)
+  local ok, rawPos = pcall(call_get_timeline_position, subsys)
+  if not ok or type(rawPos) ~= "number" then
+    perf.End("lyrics_tick", t0)
+    return nil
+  end
 
+  local pos = rawPos + (cfg.LYRICS_OFFSET_SEC or 0) + (M._songOffset or 0)
   local cur, nxt = engine.At(pos)
 
   -- brief on-screen readout right after a nudge
@@ -256,6 +268,9 @@ function M.Tick()
     mark(string.format("t=%.1f cur=%s", pos, tostring(cur and cur:sub(1, 48) or "")))
   end
   lyrics_hud.Update(cur or "", nxt or "")
+
+  perf.End("lyrics_tick", t0)
+  return rawPos
 end
 
 -- Live per-song lyric-sync calibration (saved per song to <key>.offset).
@@ -308,29 +323,39 @@ end
 
 function M.DumpCatalogManifest()
   if not M.enabled then return 0 end
+  local t0 = perf.Begin()
+  perf.Count("findAllOf", 1)
   local cats = FindAllOf("PagodaSongCatalogSubsystem")
-  if not cats or #cats == 0 then return nil end
+  if not cats or #cats == 0 then
+    perf.End("catalog_dump", t0)
+    return nil
+  end
   local sub = cats[1]
-  if not sub or not is_indexable(sub) then return nil end
-  local arr = nil
-  pcall(function() arr = sub:GetAllSongs() end)       -- official BlueprintPure getter
-  if not arr then pcall(function() arr = sub.SongAssets end) end   -- fall back to backing array
-  if not arr or not is_indexable(arr) then return nil end
-
+  if not sub or not is_indexable(sub) then
+    perf.End("catalog_dump", t0)
+    return nil
+  end
   local acc = { seen = 0, manifest = {} }
-  -- object-pointer TArrays iterate cleanest via ForEach; fall back to numeric indexing
-  pcall(function() arr:ForEach(function(_, e) handleSong(e, acc) end) end)
+  -- Iterate the backing SongAssets TArray property first; GetAllSongs() returns a by-value TArray temp buffer
+  local arr = nil
+  pcall(function() arr = sub.SongAssets end)
+  if arr and is_indexable(arr) then
+    pcall(function() arr:ForEach(function(_, e) handleSong(e, acc) end) end)
+  end
   if acc.seen == 0 then
-    local n = 0; pcall(function() n = #arr end)
-    for i = 1, n do
-      local item = nil
-      pcall(function() item = arr[i] end)
-      if item then handleSong(item, acc) end
+    pcall(function() arr = sub:GetAllSongs() end)
+    if arr and is_indexable(arr) then
+      pcall(function() arr:ForEach(function(_, e) handleSong(e, acc) end) end)
     end
   end
 
-  if acc.seen == 0 then return nil end   -- catalog not populated with real songs yet -> caller retries
+  if acc.seen == 0 then
+    perf.End("catalog_dump", t0)
+    return nil   -- catalog not populated with real songs yet -> caller retries
+  end
+  perf.Count("diskWrite", 1)
   pcall(function() store.WriteCatalog(acc.manifest) end)   -- full current-catalog snapshot for dadtool
+  perf.End("catalog_dump", t0)
   log.info(string.format("[lyrics] catalog manifest: %d songs dumped for dadtool", #acc.manifest))
   return acc.seen
 end

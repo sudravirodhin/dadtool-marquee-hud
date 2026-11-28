@@ -11,7 +11,7 @@
 
 It is a fork of **[DiscoTracker](https://github.com/lucashort7/dad-performance-tracker)** by *hort (lucashort7)*, rebuilt around two ideas: read the game's real combat tallies instead of inventing hit-accuracy, and put the lyrics on screen.
 
-> ⚠️ **Status — Untested on Latest Update.** Recompiled with custom UE4SS loader binaries against the November 12, 2026 Steam game hotfix. Pending in-game playthrough verification.
+> ✅ **Status — Verified In-Game (`v0.4.42`).** Tested on the November 2026 Steam build across Story, The Encore hub, and Infinite Disco (47-minute / 12-song playthrough, 0 crashes, ~0.10ms average tick cost).
 
 ## Features
 
@@ -22,6 +22,7 @@ It is a fork of **[DiscoTracker](https://github.com/lucashort7/dad-performance-t
 - **Career Stats (F6)** — most-played tracks, top scores, and your level, aggregated from local history.
 - **Live glance** — a sleek bottom-left panel showing your Personal Best (PB), live PB Delta trajectory (+/- comparison), and active song BPM without cluttering native UI.
 - **Hub badge** — a quiet "Marquee ON" indicator, shown only in The Encore hub.
+- **Hitch Autopsy diagnostics (F7 / F8)** — lightweight per-stage timing, operation counters, and main-thread frame-gap attribution written to `data/_hitch_autopsy.log` at song end or on demand.
 
 ## Why the rewrite?
 
@@ -34,7 +35,7 @@ The live in-game HUD was also intentionally streamlined to display only new, act
 Marquee requires **UE4SS** (the Unreal Engine scripting system). We provide three release options on our **[GitHub Releases page](https://github.com/sudravirodhin/dadtool-marquee-hud/releases)**:
 
 ### Option A: Full Bundle (Recommended)
-This includes the Marquee mod and our custom-compiled UE4SS loader binaries configured for *Dead as Disco* (recompiled for the November 12, 2026 Steam hotfix; in-game testing pending).
+This includes the Marquee mod and our custom-compiled UE4SS loader binaries configured for *Dead as Disco* (custom-patched for clean instant startup and verified in-game on the November 2026 Steam build).
 1. Download the full bundle (`Marquee-vX.Y.Z.zip`) from the releases page.
 2. Unzip its contents directly into `Dead as Disco/Pagoda/Binaries/Win64/` (so that `dwmapi.dll` and the `ue4ss/` directory sit next to `Pagoda-Win64-Shipping.exe`).
 3. Launch the game.
@@ -65,7 +66,10 @@ Marquee is **display-only** for lyrics: it reads cached `.lrc` files but never f
 |---|---|
 | **F2** | Toggle lyrics |
 | **F3** | Toggle the tracker HUD |
+| **F5** | Print current song / score / PB debug summary |
 | **F6** | Career Stats panel |
+| **F7** | Toggle Hitch Autopsy profiler ON / OFF (writes `data/_hitch_autopsy.log` when turned OFF) |
+| **F8** | Dump Hitch Autopsy performance report to `data/_hitch_autopsy.log` |
 | **F9 / F10** | Nudge the current song's lyric timing earlier / later (saved per song) |
 | **F11** | Reset the current song's lyric offset |
 
@@ -73,11 +77,15 @@ Marquee is **display-only** for lyrics: it reads cached `.lrc` files but never f
 
 | Variable | Default | Description |
 |---|---|---|
+| `LOG_LEVEL` | `"info"` | Console log verbosity (`"trace"`, `"debug"`, `"info"`, `"warn"`, `"error"`). |
+| `TICK_INTERVAL_MS` | `50` | Unified GameThread scheduler interval (ms). |
 | `HUD_MAIN_ALLIGNMENT` | `"bottomleft"` | Anchor for the live PB / Delta panel. |
 | `HUD_UPDATE_INTERVAL_MS` | `100` | Live-HUD refresh rate (ms). |
 | `LYRICS_ENABLED` | `true` | Master lyrics on/off (also toggled with F2). |
 | `LYRICS_DUMP_CATALOG` | `true` | At boot: dump the full song-catalog manifest (`_catalog.jsonl`) for the importer (dadtool). |
+| `POLL_SYNC_IN_GAME` | `false` | Poll live Sync meter attributes during gameplay (captured at song end regardless). |
 | `LEVELING_ENABLED` | `true` | Track XP and levels. |
+| `PERF_DEBUG` | `true` | Enable Hitch Autopsy timing & frame-gap recording at boot (quiet by default; press F7 for zero-overhead off). |
 
 ## Leveling & Titles
 

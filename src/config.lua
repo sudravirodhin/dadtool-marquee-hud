@@ -1,13 +1,14 @@
 local cfg = {}
 
 -- ~version (bump MARQUEE_VERSION on releases; UE4SS_VERSION updated when the loader is swapped)
-cfg.MARQUEE_VERSION = "0.4.41"
+cfg.MARQUEE_VERSION = "0.4.42"
 cfg.UE4SS_VERSION = "4.0.0-rc1-custom"
 
 -- ~log
-cfg.LOG_LEVEL = "debug"
+cfg.LOG_LEVEL = "info"
 
 -- ~timing
+cfg.TICK_INTERVAL_MS = 50          -- unified game-thread tick cadence (20 Hz)
 cfg.HUD_UPDATE_INTERVAL_MS = 100
 
 --[[
@@ -52,6 +53,18 @@ cfg.RESULTS_ALIGNMENT = "center"   -- Performance Report placement (keeps it off
 cfg.RESULTS_POS_X = 0
 cfg.RESULTS_POS_Y = 90             -- + = lower in frame (nudged down to clear the native "RESULT" banner)
 cfg.POLL_MOVE_SCORES_IN_GAME = false -- if true, poll move scores mid-combat (can crash if game mutates map concurrently). If false, captured once at song end.
+cfg.POLL_SYNC_IN_GAME = false        -- disabled by default (live HUD shows Score/Rank/Combo only; CaptureFinal still works if needed)
+
+
+--[[
+    ============ ~perf / hitch autopsy cfg ============
+--]]
+cfg.PERF_DEBUG = true                -- true = record per-stage timings & game-thread gaps by default (F7 toggles live)
+cfg.PERF_VERBOSE = false             -- true = print [INFO] console lines immediately on hitches
+cfg.PERF_STAGE_WARN_MS = 3.0         -- record stage spike above this duration (ms)
+cfg.PERF_TICK_WARN_MS = 6.0          -- record tick spike above this duration (ms)
+cfg.PERF_HITCH_GAP_MS = 95.0         -- flag game-thread gaps between ticks above this threshold (ms; 50ms timer quantizes to ~67ms at 60Hz)
+cfg.PERF_DUMP_ON_SONG_END = true     -- when PERF_DEBUG is on, auto-write _hitch_autopsy.log at song end
 
 
 --[[

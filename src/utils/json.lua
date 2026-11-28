@@ -209,29 +209,48 @@ end
 
 
 local function parse_string(str, idx)
-  local res = ""
-  local j = idx + 1
+  local start = idx + 1
+  local j = start
+  local parts = nil
+  local n = 0
   while j <= #str do
-    local c = str:sub(j, j)
-    if c == "\"" then
-      return res, j + 1
-    elseif c == "\\" then
-      local next = str:sub(j + 1, j + 1)
+    local k = str:find('["\\\x00-\x1f]', j)
+    if not k then
+      decode_error(str, j, "expected closing quote for string")
+    end
+    local b = str:byte(k)
+    if b == 34 then -- '"'
+      if not parts then
+        return str:sub(start, k - 1), k + 1
+      end
+      if k > j then
+        n = n + 1
+        parts[n] = str:sub(j, k - 1)
+      end
+      return table.concat(parts), k + 1
+    elseif b == 92 then -- '\'
+      if not parts then
+        parts = {}
+      end
+      if k > j then
+        n = n + 1
+        parts[n] = str:sub(j, k - 1)
+      end
+      local next = str:sub(k + 1, k + 1)
       if next == "u" then
         local val
-        val, j = parse_unicode_escape(str, j + 2)
-        res = res .. val
+        val, j = parse_unicode_escape(str, k + 2)
+        n = n + 1
+        parts[n] = val
       elseif escape_chars[next] then
-        res = res .. escape_char_map_inv["\\" .. next]
-        j = j + 2
+        n = n + 1
+        parts[n] = escape_char_map_inv["\\" .. next]
+        j = k + 2
       else
-        decode_error(str, j, "invalid escape sequence")
+        decode_error(str, k, "invalid escape sequence")
       end
-    elseif string.byte(c) < 32 then
-      decode_error(str, j, "control character in string")
     else
-      res = res .. c
-      j = j + 1
+      decode_error(str, k, "control character in string")
     end
   end
   decode_error(str, j, "expected closing quote for string")

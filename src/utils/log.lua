@@ -31,7 +31,7 @@ for i, v in ipairs(modes) do
 end
 
 
-local round = function(x, increment)
+local function round(x, increment)
   increment = increment or 1
   x = x / increment
   return (x > 0 and math.floor(x + .5) or math.ceil(x - .5)) * increment
@@ -40,7 +40,7 @@ end
 
 local _tostring = tostring
 
-local tostring = function(...)
+local function stringify(...)
   local t = {}
   for i = 1, select('#', ...) do
     local x = select(i, ...)
@@ -55,16 +55,19 @@ end
 
 for i, x in ipairs(modes) do
   local nameupper = x.name:upper()
-  log[x.name] = function(...)
-    
+  log[x.name] = function (...)
+
     -- Return early if we're below the log level
     if i < levels[log.level] then
       return
     end
 
-    local msg = tostring(...)
-    local info = debug.getinfo(2, "Sl")
-    local lineinfo = info.short_src .. ":" .. info.currentline
+    local msg = stringify(...)
+    local lineinfo = ""
+    if x.name == 'trace' or log.outfile then
+      local info = debug.getinfo(2, "Sl")
+      lineinfo = info.short_src .. ":" .. info.currentline
+    end
 
     -- Output to console
     print(string.format("%s[%s]%s[%s] >> %s\n",
@@ -77,11 +80,13 @@ for i, x in ipairs(modes) do
 
     -- Output to log file
     if log.outfile then
-      local fp = io.open(log.outfile, "a")
-      local str = string.format("[%-6s%s] %s: %s\n",
-                                nameupper, os.date(), lineinfo, msg)
-      fp:write(str)
-      fp:close()
+      local fp = io.open(log.outfile, "ab")
+      if fp then
+        local str = string.format("[%-6s%s] %s: %s\n",
+                                  nameupper, os.date(), lineinfo, msg)
+        fp:write(str)
+        fp:close()
+      end
     end
 
   end

@@ -61,19 +61,30 @@ function M.Abbrev(n)
 	return sign .. string.format("%.2e", n)   -- absurdly large -> scientific
 end
 
+local function _call_is_valid(obj)
+	return obj:IsValid()
+end
+
+local function _unwrap_elem(elem)
+	if elem.get then
+		return elem:get()
+	end
+	return elem
+end
+
 function M.is_indexable(obj)
 	if not obj then return false end
 	local t = type(obj)
 	if t == "table" then return true end
 	if t == "userdata" then
-		local ok, res = pcall(function() return obj:IsValid() end)
+		local ok, res = pcall(_call_is_valid, obj)
 		return not ok or res == true
 	end
 	return false
 end
 
 -- Safely retrieves and unwraps the first element of a TArray without direct indexing,
--- preventing native out-of-bounds crashes in UE4SS.
+-- preventing native out-of-bounds crashes in UE4SS. Uses return true to stop after elem 1.
 function M.GetFirstTArrayElement(arr)
 	if not arr or not M.is_indexable(arr) then return nil end
 	local first = nil
@@ -81,15 +92,15 @@ function M.GetFirstTArrayElement(arr)
 		arr:ForEach(function(_, elem)
 			if first == nil then
 				first = elem
+				return true
 			end
 		end)
 	end)
-	if first ~= nil then
-		pcall(function()
-			if M.is_indexable(first) and first.get then
-				first = first:get()
-			end
-		end)
+	if first ~= nil and M.is_indexable(first) then
+		local ok, unwrapped = pcall(_unwrap_elem, first)
+		if ok and unwrapped ~= nil then
+			first = unwrapped
+		end
 	end
 	return first
 end

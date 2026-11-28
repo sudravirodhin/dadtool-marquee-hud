@@ -2,11 +2,23 @@ local M = {}
 
 local json = require("utils.json")
 local log = require("utils.log")
+local perf = require("utils.perf")
 
 -- History file path
 local SAVE_PATH = "./ue4ss/Mods/Marquee/Scripts/data/performance_history.json"
 local TMP_PATH = SAVE_PATH .. ".tmp"
 local BAK_PATH = SAVE_PATH .. ".bak"   -- last-good copy; recovers PBs if the main file ever corrupts
+
+local _cache = nil
+
+local function shallow_copy(tbl)
+	if type(tbl) ~= "table" then return nil end
+	local copy = {}
+	for k, v in pairs(tbl) do
+		copy[k] = v
+	end
+	return copy
+end
 
 
 --- centralizes and sanitizes Primary Key (PK) generation
@@ -53,22 +65,33 @@ end
 
 ---@return table
 function M.LoadHistory()
+	if _cache ~= nil then return _cache end
+	local t0 = perf.Begin()
+	perf.Count("diskRead", 1)
 	local data = _tryLoad(SAVE_PATH)
-	if data then return data end
-	-- primary unreadable (missing / empty / corrupt) -> recover from .bak before wiping
-	local bak = _tryLoad(BAK_PATH)
-	if bak then
-		log.info("[history] primary history unreadable — RECOVERED from .bak")
-		return bak
+	if not data then
+		-- primary unreadable (missing / empty / corrupt) -> recover from .bak before wiping
+		data = _tryLoad(BAK_PATH)
+		if data then
+			log.info("[history] primary history unreadable — RECOVERED from .bak")
+		else
+			log.debug("No readable history (and no usable backup). Starting fresh.")
+			data = {}
+		end
 	end
-	log.debug("No readable history (and no usable backup). Starting fresh.")
-	return {}
+	_cache = data
+	perf.End("history_load", t0)
+	return _cache
 end
 
 ---@param data table
 function M.SaveHistory(data)
+	_cache = data
+	local t0 = perf.Begin()
+	perf.Count("diskWrite", 1)
 	local ok, content = pcall(json.encode, data)
 	if not ok then
+		perf.End("history_save", t0)
 		log.error("Error encoding JSON history.")
 		return
 	end
@@ -76,6 +99,7 @@ function M.SaveHistory(data)
 	-- 1. ATOMIC WRITE: write to a temp file first
 	local f = io.open(TMP_PATH, "wb")
 	if not f then
+		perf.End("history_save", t0)
 		log.error("Could not open temporary history file for writing.")
 		return
 	end
@@ -99,18 +123,19 @@ function M.SaveHistory(data)
 			f_fallback:close()
 		end
 	end
+	perf.End("history_save", t0)
 end
 
---- Fetch the Personal Best without updating it
+--- Fetch a shallow snapshot of the Personal Best without exposing the cached entry to mutation
 ---@param session table The global state snapshot
----@return table|nil The PB data or nil if not found
+---@return table|nil The PB snapshot or nil if not found
 function M.GetPB(session)
 	local pk = _getCleanPrimaryKey(session)
 	if not pk or pk == "" then
 		return nil
 	end
 	local history = M.LoadHistory()
-	return history[pk]
+	return shallow_copy(history[pk])
 end
 
 --- Core logic to update Personal Best

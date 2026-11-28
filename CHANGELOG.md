@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.42] - 2026-11-28
+
+> **Verified In-Game**: Tested across a 47-minute / 12-song session (Startup, Main Menu, The Encore hub, and Infinite Disco) with **0 crashes**, **0.101ms average tick cost** across 42,169 ticks, and **319 songs** dumped to `_catalog.jsonl`.
+
+### Performance & Stability
+- Added **`utils/game_handles.lua`**: O(1) cached `LocalPlayers[1].PlayerController` lookup, cached `World:GetAddress()` transition detection with precomputed map flags, cached `ScoreComponent`/`PlayerState`/`PlayerOnlyAttributeSet`/`PagodaMusicSubsystem`, and throttled `FindAllOf` fallbacks — eliminating steady-state `GUObjectArray` full-object scans.
+- Consolidated 5 separate `LoopAsync` / `LoopInGameThreadWithDelay` timers into a **single unified GameThread scheduler** (`TICK_INTERVAL_MS = 50`) in `main.lua`, sharing playhead timeline reads between lyrics and combat stats, deferring catalog dumps out of active songs, and marshaling all keybinds (`F2`/`F3`/`F5`–`F11`) cleanly onto `ExecuteInGameThread`.
+- Eliminated per-tick `ToFText`/`FText` engine leaks and closure allocations across `umg_factory.lua`, `in_game_progress_hud.lua`, `status_indicator_hud.lua`, `lyrics_hud.lua`, and `combat_stats.lua` via pre-allocated colors, cached font assets, dirty checks on text/color/visibility/opacity, static `pcall` helpers, `noAutoAdd` border parenting, and `IsAlive()` fast checks.
+- Replaced `O(L^2)` byte-by-byte JSON string decoding in `utils/json.lua` with pattern slice concatenation, added RAM PB caching with immutable snapshot copies in `history_handler.lua` (preserving `"NEW HIGH SCORE!"` checks on PB runs), fixed double `OnResults()` execution (`__resultsHandled` guard) and peak `Multiplier` tracking, removed the hot-path `HandleComboCountChanged` hook, removed the unsafe `arr[i]` catalog fallback, switched remaining file writes (`leveling.lua`, `lyrics_handler.lua`, `log.lua`) to binary mode, and defaulted `LOG_LEVEL` to `"info"`.
+- Fixed a `0xC0000005` (`FField::GetClass`) Use-After-Free crash on GC-destroyed UMG widgets across world transitions by guarding `RemoveFromParent` / notice TextBlock calls with `:IsValid()` (`lyrics_hud.lua`, `in_game_progress_hud.lua`) and clearing `lyrics_hud` cleanly via `lyrics_handler.OnWorldChanged()` when the world changes, plus polished boot `print()` newlines and deduplicated `[hud] current map` logs across `ClientRestart`.
+- Applied 2 targeted local C++ patches to `RE-UE4SS`: changed `FName::FName` verification in `UE4SS/src/Signatures.cpp` from `"bCanBeDamaged"` to `"ByteProperty"` (eliminating ~943 retry scans / ~18s startup log spam) and added a 200ms sleep between `DoScan` retries in `Unreal/src/UnrealInitializer.cpp`.
+- Tightened `UE4SS_Signatures/StaticConstructObject.lua` to uniquely match `StaticConstructObject_Internal` (`MainExe+0x15F9A70`), preventing the 8-thread AOB scanner from matching an unrelated prologue (`MainExe+0x2A58F50`) and crashing during engine init (`0xC0000005`).
+- Fixed `lyrics_handler.DumpCatalogManifest()` to read `PagodaSongCatalogSubsystem.SongAssets` directly before falling back to `GetAllSongs()` (restoring `_catalog.jsonl` generation), short-circuited `"No Song"`/`"Unknown"` placeholder lyric loads in `OnSongStart`, replaced `ResultsHUD`'s outlined font spacer with a zero-glyph `Border` spacer to reduce Slate font atlas flushes, and switched boot/hook log dashes to ASCII `--`.
+
+### Diagnostics (Hitch Autopsy)
+- Added **`utils/perf.lua`**: enabled by default (`PERF_DEBUG = true` in quiet mode `PERF_VERBOSE = false`; zero overhead when disabled via **F7**), live toggle via **F7**, instant report dump via **F8** (and auto-dump on song end when enabled) to `data/_hitch_autopsy.log` with per-stage timing stats, operation counters (`findAllOf`, `staticFind`, `setText`, `toFText`, `diskRead`, `diskWrite`), Lua GC memory delta attribution, and a 64-slot hitch ring buffer distinguishing `MARQUEE(...)` spikes, `LUA_GC`, and `ENGINE_OR_UE_GC` main-thread stalls.
+
 ## [0.4.41] - 2026-11-12
 
 ### Changed
