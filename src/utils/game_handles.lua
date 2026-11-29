@@ -12,6 +12,8 @@ local M = {}
 
 local HUB_NAMES = cfg.HUB_MAP_NAMES or { "divebar", "encore" }
 local NON_GAMEPLAY_NAMES = cfg.NON_GAMEPLAY_MAP_NAMES or { "divebar", "encore", "main_menu", "mainmenu", "startup", "levelselect", "menu" }
+local INFINITE_NAMES = cfg.INFINITE_MAP_NAMES or { "infinitedisco", "infinite_disco" }
+local CHALLENGE_NAMES = cfg.CHALLENGE_MAP_NAMES or { "challenge" }
 
 local FALLBACK_COOLDOWN_SEC = 0.45
 local MUSIC_FALLBACK_COOLDOWN_SEC = 1.5
@@ -36,6 +38,7 @@ local _mapId = nil
 local _lastLoggedMapId = nil
 local _isHub = false
 local _isNonGameplay = true
+local _gameMode = nil
 
 local _music = nil
 local _musicGiAddr = nil
@@ -93,6 +96,7 @@ function M.ClearAll(includeGameInstance)
   _mapId = nil
   _isHub = false
   _isNonGameplay = true
+  _gameMode = nil
   if includeGameInstance == true or not M.IsValidObj(_music) then
     _music = nil
     _musicGiAddr = nil
@@ -203,6 +207,7 @@ function M.RefreshWorldIfChanged()
       _mapId = nil
       _isHub = false
       _isNonGameplay = true
+      _gameMode = nil
       return true, nil
     end
     return false, _mapId
@@ -233,10 +238,20 @@ function M.RefreshWorldIfChanged()
   if not id or id == "" then
     _isHub = false
     _isNonGameplay = true
+    _gameMode = nil
   else
     local low = id:lower()
     _isHub = match_any_frag(low, HUB_NAMES)
     _isNonGameplay = match_any_frag(low, NON_GAMEPLAY_NAMES)
+    if _isNonGameplay then
+      _gameMode = nil
+    elseif match_any_frag(low, CHALLENGE_NAMES) then
+      _gameMode = "challenge"
+    elseif match_any_frag(low, INFINITE_NAMES) then
+      _gameMode = "infinite"
+    else
+      _gameMode = "story"
+    end
   end
 
   return true, _mapId
@@ -261,6 +276,13 @@ function M.IsNonGameplayWorld()
     M.RefreshWorldIfChanged()
   end
   return _isNonGameplay
+end
+
+function M.GetGameMode()
+  if not M.IsValidObj(_world) then
+    M.RefreshWorldIfChanged()
+  end
+  return _gameMode
 end
 
 function M.GetMusicSubsystem()

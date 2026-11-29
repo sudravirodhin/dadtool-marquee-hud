@@ -20,6 +20,11 @@ local hud_handler = require("handlers.hud_handler")
 local hud_utils = require("utils.hud_utils")
 local game_handles = require("utils.game_handles")
 local perf = require("utils.perf")
+local progression_handler = nil
+do
+  local okP, modP = pcall(require, "handlers.progression_handler")
+  if okP then progression_handler = modP end
+end
 
 -- DEBUG: last Tick stage, written to a file so a native crash localizes precisely.
 local STAGE = "./ue4ss/Mods/Marquee/Scripts/data/lyrics/_tick_stage.txt"
@@ -38,6 +43,8 @@ local NOTICE_HOLD = cfg.LYRICS_NOTICE_HOLD_TICKS or 28
 local NOTICE_FADE = cfg.LYRICS_NOTICE_FADE_TICKS or 18
 M._notice = 0   -- remaining notice ticks (hold+fade); 0 = inactive
 M._songKey = nil
+M._loadedStem = nil  -- actual LRC filename stem loaded ("<key>.<mode>" or "<key>")
+M._gameMode = nil
 M._songOffset = 0   -- per-song lyric offset (sec): + = lyrics earlier
 M._offsetReadout = 0
 M._lastMetaSig = nil
@@ -66,7 +73,7 @@ function M.EnsureUI()
 end
 
 local function make_meta_sig(state)
-  return tostring(state.SongUniqueID or "") .. "|" .. tostring(state.AssetPath or "") .. "|" .. tostring(state.SongName or "")
+  return tostring(state.SongUniqueID or "") .. "|" .. tostring(state.AssetPath or "") .. "|" .. tostring(state.SongName or "") .. "|" .. tostring(game_handles.GetGameMode() or "")
 end
 
 function M.OnSongStart(state)
@@ -77,6 +84,8 @@ function M.OnSongStart(state)
   M._tickCount = 0
   M._notice = 0
   M._songKey = nil
+  M._loadedStem = nil
+  M._gameMode = nil
   M._songOffset = 0
   M._offsetReadout = 0
   M._lastMarkedCur = nil
@@ -97,36 +106,25 @@ function M.OnSongStart(state)
     return
   end
 
+  local mode = game_handles.GetGameMode()
   M._songKey = info.key
-  M._songOffset = store.LoadOffset(info.key)   -- per-song manual sync correction
+  M._gameMode = mode
 
-  -- Skip lyrics completely on challenge / infinite maps to prevent timing drift issues
-  if cfg.LYRICS_DISABLE_ON_CHALLENGES == true then
-    local isChallenge = false
-    local map = game_handles.GetMapId()
-    if map then
-      local low = map:lower()
-      local ch_names = cfg.CHALLENGE_MAP_NAMES or { "challenge" }
-      for _, frag in ipairs(ch_names) do
-        if low:find(frag, 1, true) then
-          isChallenge = true
-          break
-        end
-      end
-    end
-
-    if isChallenge then
-      log.info("[lyrics] challenge map detected, skipping lyrics")
-      lyrics_hud.Hide()
-      perf.End("lyrics_load", t0)
-      return
-    end
+  -- Skip lyrics completely on challenge maps if configured
+  if cfg.LYRICS_DISABLE_ON_CHALLENGES == true and mode == "challenge" then
+    log.info("[lyrics] challenge map detected, skipping lyrics")
+    lyrics_hud.Hide()
+    perf.End("lyrics_load", t0)
+    return
   end
 
-  -- Load + parse BEFORE drawing anything: the karaoke bar is created only when we
-  -- actually have lyrics (or a brief notice to show), never just to sit there empty.
+  -- Load + parse BEFORE drawing anything: check optional <key>.<mode>.lrc first,
+  -- then fall back to canonical <key>.lrc. Offsets track whichever stem actually loaded.
   perf.Count("diskRead", 1)
-  local text = store.LoadLrc(info.key)
+  local text, loadedStem = store.LoadLrc(info.key, mode)
+  M._loadedStem = loadedStem or info.key
+  M._songOffset = store.LoadOffset(M._loadedStem)
+
   local parsed = text and lrc.parse(text) or nil
   if parsed and #parsed.lines > 0 then
     engine.Load(parsed)
@@ -135,14 +133,21 @@ function M.OnSongStart(state)
     lyrics_hud.SetActive(true)
     lyrics_hud.SetOpacity(1)
     lyrics_hud.Update("", "")    -- start blank; Tick fills the current line
-    -- confirm lyrics are loaded if there's a wait before the first line
-    local firstT = parsed.lines[1] and parsed.lines[1].t or 0
+    -- confirm lyrics are loaded if there's a wait before the first non-empty line
+    local firstT = 0
+    for i = 1, #parsed.lines do
+      local ln = parsed.lines[i]
+      if ln and ln.text and ln.text ~= "" then
+        firstT = ln.t or 0
+        break
+      end
+    end
     if cfg.LYRICS_SHOW_NOTICE ~= false and firstT > (cfg.LYRICS_READY_MIN_WAIT or 4) then
       M._notice = NOTICE_HOLD + NOTICE_FADE
       lyrics_hud.ShowNotice("♪ lyrics ready")
     end
-    log.info(string.format("[lyrics] loaded %d lines for '%s' (key=%s)",
-      #parsed.lines, tostring(info.title), info.key))
+    log.info(string.format("[lyrics] loaded %d lines for '%s' (key=%s, mode=%s, lrc=%s.lrc)",
+      #parsed.lines, tostring(info.title), tostring(info.key), tostring(mode or "none"), tostring(M._loadedStem)))
     perf.End("lyrics_load", t0)
     return
   end
@@ -180,6 +185,9 @@ function M.OnWorldChanged()
   M._lastMarkedCur = nil
   M._lastMetaSig = nil
   M._resolvedMetaKey = nil
+  M._songKey = nil
+  M._loadedStem = nil
+  M._gameMode = nil
   lyrics_hud.Destroy()
 end
 
@@ -256,7 +264,7 @@ function M.Tick(state)
   end
 
   local pos = rawPos + (cfg.LYRICS_OFFSET_SEC or 0) + (M._songOffset or 0)
-  local cur, nxt = engine.At(pos)
+  local cur, nxt = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC)
 
   -- brief on-screen readout right after a nudge
   if M._offsetReadout and M._offsetReadout > 0 then
@@ -280,21 +288,23 @@ function M.Tick(state)
   return rawPos
 end
 
--- Live per-song lyric-sync calibration (saved per song to <key>.offset).
+-- Live per-song lyric-sync calibration (saved to <loadedStem>.offset: <key>.<mode>.offset or <key>.offset).
 function M.NudgeOffset(delta)
-  if not M._songKey or M._songKey == "" then return end
+  local stem = M._loadedStem or M._songKey
+  if not stem or stem == "" then return end
   M._songOffset = (M._songOffset or 0) + delta
-  store.SaveOffset(M._songKey, M._songOffset)
+  store.SaveOffset(stem, M._songOffset)
   M._offsetReadout = 30
-  log.info(string.format("[lyrics] offset %s = %+.2fs", M._songKey, M._songOffset))
+  log.info(string.format("[lyrics] offset %s = %+.2fs", stem, M._songOffset))
 end
 
 function M.ResetOffset()
-  if not M._songKey or M._songKey == "" then return end
+  local stem = M._loadedStem or M._songKey
+  if not stem or stem == "" then return end
   M._songOffset = 0
-  store.SaveOffset(M._songKey, 0)
+  store.SaveOffset(stem, 0)
   M._offsetReadout = 30
-  log.info("[lyrics] offset reset for " .. tostring(M._songKey))
+  log.info("[lyrics] offset reset for " .. tostring(stem))
 end
 
 -- Dump the FULL catalog manifest (_catalog.jsonl: every in-game + imported song's current key
@@ -321,9 +331,42 @@ local function handleSong(elem, acc)
         st.SongArtist = (type(first) == "userdata" and is_indexable(first) and first.ToString and first:ToString()) or tostring(first)
       end
     end)
+    local fmodEvent = ""
+    pcall(function()
+      local ev = song.FMODEvent
+      if game_handles.IsValidObj(ev) then
+        local evFull = ev:GetFullName()
+        if type(evFull) == "string" and evFull ~= "" then
+          local short = evFull:match("([^.]+)$")
+          fmodEvent = (short and short ~= "") and short or evFull
+        end
+      end
+    end)
     local info = resolver.Resolve(st)
     if info and info.key then
+      info.fmodEvent = fmodEvent
       acc.manifest[#acc.manifest + 1] = info   -- record EVERY song into the manifest (no per-song queue)
+      if acc.builtinSongs and not info.isImported then
+        local uiVis = 1
+        pcall(function() uiVis = song.UIVisibility end)
+        if uiVis ~= 2 then
+          local jbTag, progTag = "", ""
+          pcall(function()
+            local tn = song.JukeBoxSongTag.TagName:ToString()
+            if type(tn) == "string" and tn ~= "None" then jbTag = tn end
+          end)
+          pcall(function()
+            local tn = song.ProgressionTag.TagName:ToString()
+            if type(tn) == "string" and tn ~= "None" then progTag = tn end
+          end)
+          acc.builtinSongs[#acc.builtinSongs + 1] = {
+            key = full:match("([^.]+)$") or info.key,
+            name = st.SongName,
+            jukeboxTag = jbTag,
+            progTag = progTag,
+          }
+        end
+      end
     end
   end)
 end
@@ -342,7 +385,7 @@ function M.DumpCatalogManifest()
     perf.End("catalog_dump", t0)
     return nil
   end
-  local acc = { seen = 0, manifest = {} }
+  local acc = { seen = 0, manifest = {}, builtinSongs = {} }
   -- Iterate the backing SongAssets TArray property first; GetAllSongs() returns a by-value TArray temp buffer
   local arr = nil
   pcall(function() arr = sub.SongAssets end)
@@ -362,6 +405,9 @@ function M.DumpCatalogManifest()
   end
   perf.Count("diskWrite", 1)
   pcall(function() store.WriteCatalog(acc.manifest) end)   -- full current-catalog snapshot for dadtool
+  if progression_handler and #acc.builtinSongs > 0 then
+    pcall(progression_handler.SetBuiltinSongs, acc.builtinSongs)
+  end
   perf.End("catalog_dump", t0)
   log.info(string.format("[lyrics] catalog manifest: %d songs dumped for dadtool-importer", #acc.manifest))
   return acc.seen

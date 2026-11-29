@@ -1,7 +1,7 @@
 local cfg = {}
 
 -- ~version (bump MARQUEE_VERSION on releases; UE4SS_VERSION updated when the loader is swapped)
-cfg.MARQUEE_VERSION = "0.4.43"
+cfg.MARQUEE_VERSION = "0.4.44"
 cfg.UE4SS_VERSION = "4.0.0-rc1-custom"
 
 -- ~log
@@ -36,6 +36,7 @@ cfg.LYRICS_POS_X = 0               -- horizontal nudge (px)
 cfg.LYRICS_POS_Y = 60              -- offset from the anchor edge (px; + = down from top, - = up from bottom)
 cfg.LYRICS_FONT_SIZE = 20          -- current line
 cfg.LYRICS_NEXT_FONT_SIZE = 13     -- upcoming line preview
+cfg.LYRICS_NEXT_PREVIEW_MAX_SEC = 10 -- hide upcoming preview when >N sec away (avoids spoiling across instrumentals/loops; 0 = unlimited)
 cfg.LYRICS_SHOW_NOTICE = true      -- brief "lyrics not found" message at song start when none cached
 cfg.LYRICS_NOTICE_HOLD_TICKS = 28  -- ticks held at full before fading (~1.7s at 60ms)
 cfg.LYRICS_NOTICE_FADE_TICKS = 18  -- ticks spent fading out (~1.1s)
@@ -76,5 +77,10 @@ cfg.LEVELING_ENABLED = true        -- track XP + levels and show them on the res
 -- cfg.XP_FULLCOMBO_BONUS_PCT = 10    -- +% XP when full combo
 -- cfg.LEVEL_TITLES = { ... }      -- optional override of the 20 level titles
 -- cfg.LEVEL_THRESHOLDS = { ... }  -- optional override of the cumulative XP curve
+
+--[[
+    ============ ~progression / toasts cfg ============
+--]]
+cfg.PROGRESS_TOASTS_ENABLED = true   -- show non-intrusive top-right toasts on unlocks, milestones & first-time built-in song clears
 
 return cfg

@@ -39,15 +39,16 @@ It's the **source of truth for what songs exist** and is the importer's entry po
 per line, **every** in-game and imported song, overwritten each load:
 
 ```json
-{"key": "<string>", "artist": "<string>", "title": "<string>", "songName": "<string>", "durationSec": <int>, "isImported": <bool>}
+{"key": "<string>", "artist": "<string>", "title": "<string>", "songName": "<string>", "durationSec": <int>, "isImported": <bool>, "fmodEvent": "<string>"}
 ```
 
 | field | meaning |
 |---|---|
-| `key` | the cache key = the `.lrc` filename. **imported** → `ImportedSongUniqueId`; **built-in** → asset short-name (e.g. `PS_MC_Remedy_128`) |
+| `key` | the cache key = the `.lrc` filename. **imported** → `ImportedSongUniqueId`; **built-in** → asset short-name (e.g. `PS_MC_Remedy_128`). Optional scenario overrides `<key>.story.lrc`, `<key>.challenge.lrc`, and `<key>.infinite.lrc` take precedence over `<key>.lrc` when present. |
 | `artist` / `title` / `songName` | for the lyric lookup / your reconcile pass |
 | `durationSec` | song length, for duration-matched fetches |
 | `isImported` | `true` = a player import (you produce these at import time, §1–§8); `false` = a packed game song (you fetch online / from the OST) |
+| `fmodEvent` | short name of `PagodaSong.FMODEvent` (e.g. `MX_MC_JustDance_124`) for built-in songs so the importer can map directly to `.bank` files without heuristics (`""` for imports) |
 
 **To find what needs lyrics:** read the manifest and generate for each entry where **neither `<key>.lrc`
 nor `<key>.miss` exists** — the manifest is the *whole* catalog, so that check is your gap-finder.

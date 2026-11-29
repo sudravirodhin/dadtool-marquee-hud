@@ -28,13 +28,30 @@ local function exists(path)
   return false
 end
 
--- Cached synced lyrics text for a key, or nil.
-function M.LoadLrc(key)
-  if not key or key == "" then return nil end
+local VALID_MODES = { story = true, challenge = true, infinite = true }
+
+-- Cached synced lyrics text for a key (checking optional "<key>.<mode>.lrc" override
+-- before canonical "<key>.lrc"), returning (content, loadedStem) or (nil, nil).
+function M.LoadLrc(key, mode)
+  if not key or key == "" then return nil, nil end
+  if type(mode) == "string" and VALID_MODES[mode] then
+    local overrideStem = key .. "." .. mode
+    local overridePath = DIR .. overrideStem .. ".lrc"
+    local overrideContent = readFile(overridePath)
+    if overrideContent ~= nil then
+      log.debug(string.format("[lyrics] LoadLrc key=%s mode=%s path=%s content_len=%d",
+        tostring(key), tostring(mode), overridePath, #overrideContent))
+      return overrideContent, overrideStem
+    end
+  end
   local path = DIR .. key .. ".lrc"
   local content = readFile(path)
-  log.debug(string.format("[lyrics] LoadLrc key=%s path=%s content_len=%s", tostring(key), tostring(path), tostring(content and #content or "nil")))
-  return content
+  log.debug(string.format("[lyrics] LoadLrc key=%s mode=%s path=%s content_len=%s",
+    tostring(key), tostring(mode), tostring(path), tostring(content and #content or "nil")))
+  if content ~= nil then
+    return content, key
+  end
+  return nil, nil
 end
 
 -- Have we already recorded "no synced lyrics available" for this key?
@@ -75,7 +92,7 @@ function M.WriteCatalog(entries)
       local ok, line = pcall(json.encode, {
         key = info.key, artist = info.artist or "", title = info.title or "",
         durationSec = info.durationSec or 0, isImported = info.isImported and true or false,
-        songName = info.songName or "",
+        songName = info.songName or "", fmodEvent = info.fmodEvent or "",
       })
       if ok then out[#out + 1] = line end
     end

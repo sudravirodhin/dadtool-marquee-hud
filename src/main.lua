@@ -14,9 +14,15 @@ do
 	local ok, mod = pcall(require, "lyrics.lyrics_handler")
 	if ok then lyrics_handler = mod else print("[Marquee] [lyrics] load failed: " .. tostring(mod)) end
 end
--- career stats panel (F6) & leveling — preloaded at boot to avoid first-results require hitch
+-- career stats (F6), progress & unlocks (F4) & leveling — preloaded at boot to avoid hitch
 local stats_hud = nil
 do local ok, m = pcall(require, "imgui.stats_hud"); if ok then stats_hud = m end end
+local progress_hud = nil
+do local ok, m = pcall(require, "imgui.progress_hud"); if ok then progress_hud = m end end
+local toast_hud = nil
+do local ok, m = pcall(require, "imgui.toast_hud"); if ok then toast_hud = m end end
+local progression_handler = nil
+do local ok, m = pcall(require, "handlers.progression_handler"); if ok then progression_handler = m end end
 local leveling = nil
 do local ok, m = pcall(require, "leveling.leveling"); if ok then leveling = m end end
 
@@ -59,6 +65,7 @@ local is_indexable = game_handles.IsIndexable
 
 local function call_get_addr(o) return o:GetAddress() end
 local function call_get_current_song(sub) return sub:GetCurrentSong() end
+local function call_get_timeline_pos(sub) return sub:GetTimelinePosition() end
 
 --[[ ============ SONG IDENTITY (for lyrics + history key) ============ --]]
 local _metaSongAddr = nil
@@ -84,10 +91,12 @@ local function CaptureSongMetadata()
 	pcall(function()
 		local newUID = currentSong:GetImportedSongUniqueID()
 		local newName = currentSong.SongName:ToString()
-		if newUID ~= state.SongUniqueID or newName ~= state.SongName then
+		local newAssetPath = currentSong:GetFullName()
+		if newUID ~= state.SongUniqueID or newName ~= state.SongName or newAssetPath ~= state.AssetPath then
 			state.SongName = newName
-			state.AssetPath = currentSong:GetFullName()
+			state.AssetPath = newAssetPath
 			state.SongUniqueID = newUID
+			state.SongArtist = nil
 
 			pcall(function() state.CachedPB = history_handler.GetPB(state) end)
 			pcall(function() state.SongLengthSec = subsys:GetSongLengthSeconds() end)
@@ -135,12 +144,20 @@ local function OnSongStart()
 	-- Refresh PB snapshot from RAM cache (important when retrying the same song after setting a new PB)
 	pcall(function() state.CachedPB = history_handler.GetPB(state) end)
 	pcall(function() if lyrics_handler then lyrics_handler.OnSongStart(state) end end)
-	pcall(function() if stats_hud then stats_hud.Hide() end end)   -- close the stats overlay on song start
+	pcall(function() if stats_hud then stats_hud.Hide() end end)   -- close overlays on song start
+	pcall(function() if progress_hud then progress_hud.Hide() end end)
 	hud_handler.SetState(hud_handler.States.IN_GAME, state)
 	perf.End("on_song_start", t0)
 	log.debug("Gameplay started — polling combat stats (no per-move hooks)")
 end
 _G.OnSongStart = OnSongStart
+
+local function pushToasts(list)
+	if not toast_hud or type(list) ~= "table" then return end
+	for i = 1, #list do
+		pcall(toast_hud.Push, list[i])
+	end
+end
 
 local function OnResults()
 	local state = _G.__SessionAggAccuracy
@@ -151,6 +168,16 @@ local function OnResults()
 	combat_stats.CaptureFinal(state) -- final score/combo/sync + move breakdown + stars
 	if (state.TotalScore or 0) > 0 then
 		history_handler.UpdateBestRun(state)
+		if progression_handler then
+			local okS, songToast = pcall(progression_handler.RecordCompletion, state, game_handles.GetGameMode())
+			if cfg.PROGRESS_TOASTS_ENABLED ~= false and okS and songToast and toast_hud then
+				pcall(toast_hud.Push, songToast)
+			end
+			if cfg.PROGRESS_TOASTS_ENABLED ~= false then
+				local okT, list = pcall(progression_handler.PollToasts, true)
+				if okT and list then pushToasts(list) end
+			end
+		end
 		if cfg.LEVELING_ENABLED ~= false and leveling then
 			pcall(leveling.AwardForRun, state)
 		end
@@ -264,6 +291,9 @@ StartGameThreadLoop(TICK_MS, function()
 		state.__resultsHandled = false
 		_metaSongAddr = nil
 		_metaSettled = false
+		if stats_hud and stats_hud.IsShowing() then pcall(stats_hud.Hide) end
+		if progress_hud and progress_hud.IsShowing() then pcall(progress_hud.Hide) end
+		if toast_hud then pcall(toast_hud.OnWorldChanged) end
 		if lyrics_handler and lyrics_handler.OnWorldChanged then
 			pcall(lyrics_handler.OnWorldChanged)
 		end
@@ -291,6 +321,16 @@ StartGameThreadLoop(TICK_MS, function()
 		end
 	end
 
+	-- 2b. Progression toasts (1 Hz cached-pointer check in game & hub; 0ms idle fade tick)
+	if cfg.PROGRESS_TOASTS_ENABLED ~= false and progression_handler and toast_hud then
+		if (_tickCount % HUD_DIVISOR) == 0 and (_hudTickCount % 10) == 0
+			and (curState == hud_handler.States.IN_GAME or curState == hud_handler.States.PRE_GAME) then
+			local okT, list = pcall(progression_handler.PollToasts, false)
+			if okT and list then pushToasts(list) end
+		end
+		pcall(toast_hud.Tick)
+	end
+
 	-- 3. Deferred boot initializers (run safely in GameThread until satisfied)
 	if (not state.__hb_hooks or not state.__setup_hooks)
 		and ((_tickCount == 1) or (_tickCount % HOOK_RETRY_TICKS == 0)) then
@@ -312,6 +352,12 @@ StartGameThreadLoop(TICK_MS, function()
 		if type(n) == "number" or capped then
 			state.__dumpedCatalog = true
 		end
+	end
+
+	if cfg.PROGRESS_TOASTS_ENABLED ~= false and progression_handler and not progression_handler._watchersReady
+		and curState ~= hud_handler.States.IN_GAME
+		and ((worldChanged and game_handles.IsHubWorld()) or _tickCount == 1 or (_tickCount % CATALOG_RETRY_TICKS == 0)) then
+		pcall(progression_handler.EnsureWatchers)
 	end
 
 	perf.SetTickState(STATE_LABELS[hud_handler.CurrentState] or "?")
@@ -345,6 +391,12 @@ BindGameThreadKey(Key.F3, function()
 	hud_handler.UpdateModStatus(s)
 end)
 
+-- F4: Built-in song completion, unlocks & ability/enemy counters (Pages 1 -> 2 -> 3 -> Close)
+BindGameThreadKey(Key.F4, function()
+	if stats_hud and stats_hud.IsShowing() then pcall(stats_hud.Hide) end
+	if progress_hud then pcall(progress_hud.Toggle) end
+end)
+
 -- F5: Debug Status Print
 BindGameThreadKey(Key.F5, function()
 	local state = _G.__SessionAggAccuracy
@@ -355,6 +407,20 @@ BindGameThreadKey(Key.F5, function()
 		tostring(state.Bpm)))
 	log.info(string.format("  AssetPath: %s | SongLengthSec: %s",
 		tostring(state.AssetPath), tostring(state.SongLengthSec)))
+
+	local mode = game_handles.GetGameMode()
+	local timelinePos = nil
+	local subsys = game_handles.GetMusicSubsystem()
+	if subsys then
+		local okT, pos = pcall(call_get_timeline_pos, subsys)
+		if okT and type(pos) == "number" then timelinePos = pos end
+	end
+	local lKey = lyrics_handler and lyrics_handler._songKey or nil
+	local lStem = lyrics_handler and lyrics_handler._loadedStem or nil
+	local lOff = lyrics_handler and lyrics_handler._songOffset or 0
+	log.info(string_format("  Mode: %s | LyricsKey: %s (lrc=%s, offset=%+.2fs) | TimelinePos: %s",
+		tostring(mode), tostring(lKey), tostring(lStem), tonumber(lOff) or 0,
+		timelinePos and string_format("%.2fs", timelinePos) or "nil"))
 
 	if state.CachedPB then
 		log.info(string.format("  CachedPB: name=%s, score=%s, combo=%s, sync=%s, count=%s",
@@ -371,6 +437,7 @@ end)
 
 -- F6: Career Stats panel (toggle)
 BindGameThreadKey(Key.F6, function()
+	if progress_hud and progress_hud.IsShowing() then pcall(progress_hud.Hide) end
 	if stats_hud then pcall(stats_hud.Toggle) end
 end)
 

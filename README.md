@@ -17,7 +17,7 @@
 
 **Marquee** is a lightweight, read-only HUD and synced-lyrics mod for *Dead as Disco*. It adds a drift-free karaoke lyrics bar, a minimal live Personal Best / PB Delta / BPM overlay, a post-song score-share breakdown, persistent 20-level progression, a Career Stats panel, and built-in Hitch Autopsy diagnostics.
 
-> ✅ **Status — Verified In-Game (`v0.4.43`).** Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **2 boot-only object scans**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
+> ✅ **Status — Verified In-Game (`v0.4.44`).** Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
 
 ## Features
 
@@ -26,6 +26,7 @@
 - **Minimal live HUD** — a compact bottom-left glance showing your **Personal Best (PB)**, live **PB Delta** trajectory (`+`/`-`), and active song **BPM** without duplicating the game's native Combo, Fever, or Multiplier readouts.
 - **Post-song Performance Report** — a score-share breakdown by move category (% of run + compact totals), Stars earned, PB notifications, and a level-up hero panel.
 - **Career Progression & Stats (`F6`)** — 20 persistent levels and titles with XP matched 1-to-1 to your official score, plus an in-game Career Stats panel showing top scores and most-played tracks from local history.
+- **Progress & Unlocks (`F4`)** — spoiler-free built-in song completion checklist (`44` playable tracks), visible unlock requirements, and all-time core moves, boss/special abilities, and enemy defeat counters, plus non-intrusive live toast alerts for new unlocks, milestones, and first-time song clears.
 - **Hub status badge** — a quiet `"Marquee ON"` + current level indicator shown only in The Encore hub.
 - **Hitch Autopsy diagnostics (`F7` / `F8`)** — quiet-by-default per-stage timing, engine-call counters, and main-thread frame-gap attribution written to `Scripts/data/_hitch_autopsy.log` at song end or on demand (zero overhead when toggled off via `F7`).
 
@@ -79,6 +80,7 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 |---|---|
 | **F2** | Toggle synced lyrics on / off |
 | **F3** | Toggle the live tracker HUD on / off |
+| **F4** | Cycle the Progress & Unlocks panel (Built-In Songs → Unlocks & Milestones → Ability & Enemy Counters → Close) |
 | **F5** | Log current song, score, PB, and profiler debug summary |
 | **F6** | Toggle the Career Stats panel |
 | **F7** | Toggle Hitch Autopsy profiler ON / OFF (writes report when turned OFF) |
@@ -98,10 +100,12 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 | `LYRICS_ALIGNMENT` | `"top"` | Screen anchor for the lyrics bar (`"top"`, `"bottom"`, `"center"`, etc.). |
 | `LYRICS_OFFSET_SEC` | `0.0` | Global lyric timing offset in seconds (per-song nudges stack on top). |
 | `LYRICS_FONT_SIZE` | `20` | Active lyric line font size (`LYRICS_NEXT_FONT_SIZE = 13` for upcoming preview). |
+| `LYRICS_NEXT_PREVIEW_MAX_SEC` | `10` | Hide upcoming lyric preview when `>N` sec away (prevents spoiling across instrumentals/loops; `0` = unlimited). |
 | `LYRICS_DUMP_CATALOG` | `true` | Dump `_catalog.jsonl` at boot for `dadtool-importer` lyric generation. |
 | `LYRICS_DISABLE_ON_CHALLENGES` | `false` | Skip lyrics on challenge/infinite maps if desired. |
 | `POLL_SYNC_IN_GAME` | `false` | Poll live Sync attributes during gameplay (still captured at song end). |
 | `LEVELING_ENABLED` | `true` | Track persistent XP, levels, and titles across sessions. |
+| `PROGRESS_TOASTS_ENABLED` | `true` | Show top-right toast alerts on unlocks, milestones, and first-time built-in song clears. |
 | `PERF_DEBUG` | `true` | Enable quiet Hitch Autopsy recording at boot (`F7` toggles zero-overhead off). |
 | `PERF_VERBOSE` | `false` | Print real-time `[INFO]` console lines whenever a hitch is detected. |
 | `PERF_DUMP_ON_SONG_END` | `true` | Auto-write `Scripts/data/_hitch_autopsy.log` at song end when `PERF_DEBUG` is on. |

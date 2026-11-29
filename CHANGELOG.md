@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.44] - 2026-11-29
+
+> **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 356-second / 5,293-tick session with **0 crashes**, **0.103ms average tick cost**, **0 post-boot slow Marquee ticks**, and **319 songs** cataloged (`55/55` built-in tracks exporting `fmodEvent`), including synced playback on *La Pantera (Radio Edit)* and *Faith* plus `F4` progression tracking.
+
+### New Features — Progress & Unlocks Panel (`F4`) & Live Toasts
+- **3-page spoiler-free Progress & Unlocks panel (`handlers/progression_handler.lua`, `imgui/progress_hud.lua`, `main.lua`, `README.md`)**:
+  - **Page 1 (`BUILT-IN SONGS`)**: Tracks completions across all 44 playable built-in tracks (`UIVisibility ~= 2`, combining Infinite Disco save scopes, `PagodaProgressionSongCompletion`, and live in-session clears) with `[ ]` remaining / `[x]` cleared checkmarks, play counts, and best star ratings while masking hidden Jukebox tracks (`JukeBoxSongState == 0`).
+  - **Page 2 (`UNLOCKS & MILESTONES`)**: Surfaces visible locked unlock requirements (`cur / target` resolved from `AutoSetTrigger.Condition` trees, strictly hiding `Hidden = 0` and `LockNoInfo = 1` items as well as non-progress achievements) alongside 10 all-time career summary counters.
+  - **Page 3 (`ABILITY & ENEMY COUNTERS`)**: Displays all 8 core combat moves, spoiler-free unlocked/used boss & special abilities (`Windmill`, `Block`, `Bass Invader`, `Chain Lightning`, `Singularity`, `Vermillion Dance`, `Vermillion Retaliate`), and encountered boss/enemy defeats with a clear `Activations | Perfects (tracked independently)` legend.
+- **Zero-hitch live progression toasts (`imgui/toast_hud.lua`, `handlers/progression_handler.lua`, `config.lua`)**: Added `PROGRESS_TOASTS_ENABLED = true` and a reusable queued top-right toast banner driven by cached `UObject*` pointers (`0` `FindAllOf` scans during gameplay; `1 Hz` / `0.5 Hz` checks plus `OnResults`) alerting on first-time built-in song clears, newly unlocked achievements/cosmetics/memorabilia/upgrades/challenges, visible `25/50/75/90%` unlock thresholds, and ability/defeat round milestones.
+
+### Lyrics Alignment & Multi-Mode Support
+- **O(1) cached game-mode classification (`utils/game_handles.lua`)**: Classifies maps once per transition into `"infinite"`, `"challenge"`, `"story"`, or `nil` via `game_handles.GetGameMode()`.
+- **Optional scenario-override `.lrc` & `.offset` lookup (`lyrics/lyrics_store.lua`, `lyrics/lyrics_handler.lua`)**: Checks `<key>.<mode>.lrc` first at song start before falling back to `<key>.lrc`, and binds `F9`/`F10`/`F11` offsets to `<loadedStem>.offset`.
+- **Catalog `fmodEvent` export (`lyrics/lyrics_handler.lua`, `lyrics/lyrics_store.lua`, `docs/IMPORTER_LRC_SPEC.md`)**: Exports each song's short `FMODEvent` name in `_catalog.jsonl` (`55/55` built-in tracks) so `dadtool-importer` maps FMOD `.bank` timelines directly.
+- **Instrumental/loop preview clamping (`config.lua`, `lyrics/lyrics_engine.lua`, `lyrics/lyrics_handler.lua`)**: Added `LYRICS_NEXT_PREVIEW_MAX_SEC = 10` to suppress upcoming lyric previews during long instrumentals, dialogue sections, or Story/boss loops.
+- **Song-change & sync diagnostics (`main.lua`, `lyrics/lyrics_handler.lua`)**: Also triggers metadata reloads when `AssetPath` changes, logs `mode` + loaded `.lrc` stem on load, and adds `Mode`, `LyricsKey`, `lrc`, `offset`, and live `TimelinePos` to the `F5` status dump.
+
+### Documentation
+- Recorded the `KismetTextLibrary:Conv_TextToString` `FMallocBinned2` fatal assert hazard (`0x00004000`) in `.cache/engine_limits.md`.
+
 ## [0.4.43] - 2026-11-28
 
 > **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 12-minute / 10,869-tick session including a Japanese UTF-8 imported track (*Omoi - スノウドライヴ(01.23)*) with **0 crashes**, **0.103ms average tick cost**, only **2 total boot-only `FindAllOf` scans**, and **0 slow Marquee ticks after startup**.

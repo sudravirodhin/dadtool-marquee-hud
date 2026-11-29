@@ -23,7 +23,9 @@ function M.HasLyrics()
 end
 
 -- Returns currentText, nextText, currentIndex for the given time (seconds).
-function M.At(tSec)
+-- When maxPreviewSec > 0, suppresses nextText if the next line is blank or more than
+-- maxPreviewSec away (prevents spoiling upcoming sections across instrumentals/loops).
+function M.At(tSec, maxPreviewSec)
   if count == 0 then return nil, nil, 0 end
   tSec = tSec or 0
 
@@ -37,7 +39,15 @@ function M.At(tSec)
   end
 
   local cur = (cursor >= 1) and lines[cursor].text or nil
-  local nxt = (cursor < count) and lines[cursor + 1].text or nil
+  local nxt = ""
+  if cursor < count then
+    local nextLine = lines[cursor + 1]
+    if nextLine and nextLine.text and nextLine.text ~= "" then
+      if type(maxPreviewSec) ~= "number" or maxPreviewSec <= 0 or (nextLine.t - tSec) <= maxPreviewSec then
+        nxt = nextLine.text
+      end
+    end
+  end
   return cur, nxt, cursor
 end
 
