@@ -82,7 +82,7 @@ function M.OnSongStart(state)
   M._lastMarkedCur = nil
 
   M._lastMetaSig = state and make_meta_sig(state) or nil
-  if not state or not state.SongName or state.SongName == "" or state.SongName == "No Song" or state.SongName == "Unknown" then
+  if resolver.IsPlaceholderSong(state) then
     lyrics_hud.Hide()
     perf.End("lyrics_load", t0)
     return
@@ -196,12 +196,19 @@ function M.Tick(state)
     local sig = make_meta_sig(state)
     if sig ~= M._lastMetaSig then
       M._lastMetaSig = sig
-      local info = resolver.Resolve(state)
-      local key = info and info.key or nil
-      M._resolvedMetaKey = key
-      if key and key ~= M._songKey then
-        log.info(string.format("[lyrics] song key changed (%s -> %s), reloading lyrics...", tostring(M._songKey), tostring(key)))
-        M.OnSongStart(state)
+      if resolver.IsPlaceholderSong(state) then
+        M._resolvedMetaKey = nil
+        if M._active then
+          M.OnSongEnd()
+        end
+      else
+        local info = resolver.Resolve(state)
+        local key = info and info.key or nil
+        M._resolvedMetaKey = key
+        if key and key ~= M._songKey then
+          log.info(string.format("[lyrics] song key changed (%s -> %s), reloading lyrics...", tostring(M._songKey), tostring(key)))
+          M.OnSongStart(state)
+        end
       end
     end
   end
@@ -356,7 +363,7 @@ function M.DumpCatalogManifest()
   perf.Count("diskWrite", 1)
   pcall(function() store.WriteCatalog(acc.manifest) end)   -- full current-catalog snapshot for dadtool
   perf.End("catalog_dump", t0)
-  log.info(string.format("[lyrics] catalog manifest: %d songs dumped for dadtool", #acc.manifest))
+  log.info(string.format("[lyrics] catalog manifest: %d songs dumped for dadtool-importer", #acc.manifest))
   return acc.seen
 end
 

@@ -14,6 +14,7 @@ local HUB_NAMES = cfg.HUB_MAP_NAMES or { "divebar", "encore" }
 local NON_GAMEPLAY_NAMES = cfg.NON_GAMEPLAY_MAP_NAMES or { "divebar", "encore", "main_menu", "mainmenu", "startup", "levelselect", "menu" }
 
 local FALLBACK_COOLDOWN_SEC = 0.45
+local MUSIC_FALLBACK_COOLDOWN_SEC = 1.5
 
 -- Static pcall wrappers (zero closure allocation per call)
 local function call_is_valid(o) return o:IsValid() end
@@ -37,6 +38,7 @@ local _isHub = false
 local _isNonGameplay = true
 
 local _music = nil
+local _musicGiAddr = nil
 local _scoreComp = nil
 local _scoreCompPcAddr = nil
 local _playerState = nil
@@ -83,7 +85,7 @@ local function invalidate_pc_dependents()
   _attrSetPsAddr = nil
 end
 
-function M.ClearAll()
+function M.ClearAll(includeGameInstance)
   _pc = nil
   _pcAddr = nil
   _world = nil
@@ -91,11 +93,14 @@ function M.ClearAll()
   _mapId = nil
   _isHub = false
   _isNonGameplay = true
-  _music = nil
+  if includeGameInstance == true or not M.IsValidObj(_music) then
+    _music = nil
+    _musicGiAddr = nil
+    _lastMusicSearchSec = -10
+  end
   invalidate_pc_dependents()
   _lastPcFallbackSec = -10
   _lastWorldFallbackSec = -10
-  _lastMusicSearchSec = -10
 end
 
 --- Resolves APlayerController in O(1) via cached UEHelpers.GetGameInstance().LocalPlayers[1].PlayerController.
@@ -211,8 +216,7 @@ function M.RefreshWorldIfChanged()
   -- World transitioned!
   _world = curWorld
   _worldAddr = addr
-  -- Clear world-bound music/UI handles on world transition
-  _music = nil
+  -- Clear world/PC-bound handles (PagodaMusicSubsystem is GameInstance-scoped and persists)
   invalidate_pc_dependents()
 
   local okN, id = pcall(call_get_full_name, curWorld)
@@ -260,13 +264,20 @@ function M.IsNonGameplayWorld()
 end
 
 function M.GetMusicSubsystem()
-  if M.IsValidObj(_music) then
+  local gi = UEHelpers.GetGameInstance()
+  local giAddr = M.IsValidObj(gi) and get_addr(gi) or nil
+
+  if M.IsValidObj(_music) and (giAddr == nil or _musicGiAddr == nil or _musicGiAddr == giAddr) then
+    if _musicGiAddr == nil and giAddr ~= nil then
+      _musicGiAddr = giAddr
+    end
     return _music
   end
   _music = nil
+  _musicGiAddr = nil
 
   local now = os.clock()
-  if (now - _lastMusicSearchSec) < FALLBACK_COOLDOWN_SEC then
+  if (now - _lastMusicSearchSec) < MUSIC_FALLBACK_COOLDOWN_SEC then
     return nil
   end
   _lastMusicSearchSec = now
@@ -279,6 +290,7 @@ function M.GetMusicSubsystem()
 
   if M.IsValidObj(candidate) then
     _music = candidate
+    _musicGiAddr = giAddr
     return _music
   end
   return nil

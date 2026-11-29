@@ -17,7 +17,7 @@
 
 **Marquee** is a lightweight, read-only HUD and synced-lyrics mod for *Dead as Disco*. It adds a drift-free karaoke lyrics bar, a minimal live Personal Best / PB Delta / BPM overlay, a post-song score-share breakdown, persistent 20-level progression, a Career Stats panel, and built-in Hitch Autopsy diagnostics.
 
-> ✅ **Status — Verified In-Game (`v0.4.42`).** Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, and Infinite Disco (**47-minute / 12-song run**, **0 crashes**, **0.101ms average tick** across 42,169 ticks, **319 songs** cataloged).
+> ✅ **Status — Verified In-Game (`v0.4.43`).** Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **2 boot-only object scans**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
 
 ## Features
 
@@ -142,7 +142,7 @@ XP is awarded 1-to-1 from each completed song's official score (so spending Feve
 
 Marquee is engineered to stay invisible on frame times:
 
-- **Verified telemetry (`v0.4.42`):** Across a 47-minute / 12-song session (`42,169` ticks), average total tick cost was **`0.101ms`** (`hud_draw` `0.025ms`, `lyrics_draw` `0.002ms`), with **0 crashes** and near-zero steady-state engine object scans (`0.02/s`).
+- **Verified telemetry (`v0.4.43`):** Sustained **`0.103ms`** average tick cost (`hud_draw` `0.004ms`, `lyrics_draw` `0.002ms`, `on_song_start` `0.25ms`), **0 crashes**, **0 slow Marquee ticks after boot**, and only **2 total `FindAllOf` scans** across an entire session (`0.00/s` steady state), building on a 47-minute / 12-song (`42,169`-tick) soak test.
 - **Engine-safe Lua patterns:** `O(1)` cached engine handles (`utils/game_handles.lua`), dirty-checked `SetText`/`ToFText` and visibility caches to avoid UMG `FText` leaks, `:IsValid()`-guarded world-transition teardowns, and binary-mode one-shot disk I/O (never hot-loop writes).
 - **Verify it yourself:** Press **`F8`** at any time (or finish a song with `PERF_DEBUG = true`) to inspect `Scripts/data/_hitch_autopsy.log`, which separates `MARQUEE(...)` costs, `LUA_GC`, and `ENGINE_OR_UE_GC` stalls. Press **`F7`** to toggle the profiler completely off.
 

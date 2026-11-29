@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.43] - 2026-11-28
+
+> **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 12-minute / 10,869-tick session including a Japanese UTF-8 imported track (*Omoi - スノウドライヴ(01.23)*) with **0 crashes**, **0.103ms average tick cost**, only **2 total boot-only `FindAllOf` scans**, and **0 slow Marquee ticks after startup**.
+
+### Performance & Polish
+- **Eliminated `FindAllOf("PagodaMusicSubsystem")` transition spikes (`utils/game_handles.lua`)**: `PagodaMusicSubsystem` is `GameInstance`-scoped and persists across map/song transitions; added `_musicGiAddr` validation and stopped clearing `_music` in `RefreshWorldIfChanged()` and `ClearAll()` unless `includeGameInstance == true` or the handle becomes invalid (with a `1.5s` fallback cooldown). Reduced subsystem discovery scans from ~23×/session (`11–17ms` each) to once at boot, dropping `on_song_start` average cost from `11.4ms` to `0.25ms` (`0` slows).
+- **Silenced `"No Song"` / `PS_BlandMilcho_150` placeholder reload spam (`lyrics/lyrics_resolver.lua`, `lyrics/lyrics_handler.lua`)**: added `IsPlaceholderSong(state)` filtering empty/`"No Song"`/`"Unknown"` titles and `PagodaMusicSubsystem.SilentSongAsset` (`PS_BlandMilcho_150`), guarded `Resolve()`, `OnSongStart()`, and `Tick()` cleanly (ending active lyrics if returning to placeholder), and updated the catalog boot log to reference `dadtool-importer`.
+- **Standalone repository & README refresh (`README.md`)**: detached from the upstream fork network while retaining MIT attribution to hort / DiscoTracker, updated Steam binary paths (`PagodaSteam-Win64-Shipping.exe`) and `_catalog.jsonl` documentation, expanded config/diagnostics references, and moved the AI disclosure to the bottom section.
+
 ## [0.4.42] - 2026-11-28
 
 > **Verified In-Game**: Tested across a 47-minute / 12-song session (Startup, Main Menu, The Encore hub, and Infinite Disco) with **0 crashes**, **0.101ms average tick cost** across 42,169 ticks, and **319 songs** dumped to `_catalog.jsonl`.

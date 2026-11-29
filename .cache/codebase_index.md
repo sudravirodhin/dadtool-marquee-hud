@@ -1,6 +1,6 @@
 # Marquee Codebase Index (Auto-Generated)
 
-Updated: 2026-11-28 05:20 UTC | 22 `.lua` files | 4,489L / 144,130B (~36,032 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
+Updated: 2026-11-29 04:46 UTC | 22 `.lua` files | 4,522L / 145,274B (~36,318 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
 
 ## 1. Module Inventory (`disco-tracker/src/`)
 
@@ -17,12 +17,12 @@ Updated: 2026-11-28 05:20 UTC | 22 `.lua` files | 4,489L / 144,130B (~36,032 tok
 |`leveling/leveling.lua`|186|json,log,config,hud_utils,perf,history_handler|Title:35,LevelColor:41,LevelForXp:50,Progress:59,SeedFromHistory:110,Get:126,XpForRun:143,AwardForRun:150|
 |`lyrics/lrc.lua`|60|-|parse:20|
 |`lyrics/lyrics_engine.lua`|44|-|Load:11,Clear:17,HasLyrics:21,At:26|
-|`lyrics/lyrics_handler.lua`|370|log,config,lyrics_resolver,lyrics_store,lrc,lyrics_engine,lyrics_hud,hud_handler,hud_utils,game_handles,perf|ClearCache:56,EnsureUI:62,OnSongStart:72,OnSongEnd:167,OnWorldChanged:176,Tick:186,NudgeOffset:277,ResetOffset:285,DumpCatalogManifest:324,Toggle:363|
+|`lyrics/lyrics_handler.lua`|377|log,config,lyrics_resolver,lyrics_store,lrc,lyrics_engine,lyrics_hud,hud_handler,hud_utils,game_handles,perf|ClearCache:56,EnsureUI:62,OnSongStart:72,OnSongEnd:167,OnWorldChanged:176,Tick:186,NudgeOffset:284,ResetOffset:292,DumpCatalogManifest:331,Toggle:370|
 |`lyrics/lyrics_hud.lua`|218|umg_factory,hud_utils,config,perf|Create:28,SetVisibility:94,Hide:102,Destroy:108,SetActive:120,Update:141,SetOpacity:167,ShowNotice:193,IsAlive:203,IsValid:209|
-|`lyrics/lyrics_resolver.lua`|70|-|ParseArtistTitle:13,Resolve:45|
+|`lyrics/lyrics_resolver.lua`|84|-|ParseArtistTitle:13,IsPlaceholderSong:45,Resolve:59|
 |`lyrics/lyrics_store.lua`|91|log,json|LoadLrc:32,HasMiss:41,HasLrc:47,LoadOffset:53,SaveOffset:59,WriteCatalog:70|
 |`main.lua`|385|log,config,perf,game_handles,history_handler,hud_handler,combat_stats,hud_utils|-|
-|`utils/game_handles.lua`|347|UEHelpers,hud_utils,config,log,perf|IsValidObj:51,IsIndexable:57,ClearAll:86,GetPlayerController:103,GetWorld:149,RefreshWorldIfChanged:180,GetMapId:241,IsHubWorld:248,IsNonGameplayWorld:255,GetMusicSubsystem:262,GetScoreComponent:287,GetPlayerState:306,GetAttributeSet:327|
+|`utils/game_handles.lua`|359|UEHelpers,hud_utils,config,log,perf|IsValidObj:53,IsIndexable:59,ClearAll:88,GetPlayerController:108,GetWorld:154,RefreshWorldIfChanged:185,GetMapId:245,IsHubWorld:252,IsNonGameplayWorld:259,GetMusicSubsystem:266,GetScoreComponent:299,GetPlayerState:318,GetAttributeSet:339|
 |`utils/hud_utils.lua`|108|-|FLinearColor:24,FSlateColor:27,Commafy:32,SyncColor:39,Abbrev:52,is_indexable:75,GetFirstTArrayElement:88|
 |`utils/json.lua`|355|-|encode:132,decode:342|
 |`utils/log.lua`|96|config|-|
@@ -38,6 +38,6 @@ Updated: 2026-11-28 05:20 UTC | 22 `.lua` files | 4,489L / 144,130B (~36,032 tok
 - **Hooks**: `main.lua:178` PlayerController:ReceiveEndPlay", `main.lua:185` GameMode:ResetPlayerAttributesForRespawn", `main.lua:195` LevelEnd:Construct", `main.lua:199` HighScores:Construct", `main.lua:203` LevelEnd:Destruct", `main.lua:218` "/Script/Engine.PlayerController:ClientRestart"
 - **Timers**: `main.lua:233` LoopInGameThreadWithDelay(intervalMs), `main.lua:235` LoopAsync(intervalMs), `main.lua:254` StartGameThreadLoop(TICK_MS)
 - **Keybinds (`main.lua`)**: none
-- **Lookups**: `lyrics_handler.lua`[FindAllOf:328]; `game_handles.lua`[UEH.GetGameInstance:113, FindAllOf:276]; `umg_factory.lua`[StaticFindObject:35,142, UEH.GetGameInstance:85]
+- **Lookups**: `lyrics_handler.lua`[FindAllOf:335]; `game_handles.lua`[UEH.GetGameInstance:118,267, FindAllOf:287]; `umg_factory.lua`[StaticFindObject:35,142, UEH.GetGameInstance:85]
 - **Disk I/O**: `history_handler.lua`[rb:56, wb:100,116,120]; `leveling.lua`[rb:70, wb:95,103]; `lyrics_handler.lua`[wb:28]; `lyrics_store.lua`[rb:18,26, wb:61,83]; `log.lua`[ab:83]; `perf.lua`[wb:415]
 - **UI Boundaries**: `hud_handler.lua`[SetVisibility:101,103,157,159,179,181]; `in_game_progress_hud.lua`[SetVisibility:77,165, IsInViewport:81, ToFText:92]; `status_indicator_hud.lua`[SetVisibility:69, IsInViewport:71, ToFText:73]; `lyrics_hud.lua`[SetVisibility:73,103,129,137,149,163,179,187,200, IsInViewport:91, ToFText:128,136,178,186]; `umg_factory.lua`[ToFText:58,163,207,209, FText:67, Conv_StringToText:69]

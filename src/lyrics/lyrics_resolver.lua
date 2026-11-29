@@ -41,9 +41,23 @@ local function cleanKey(state)
   return nil
 end
 
+-- Returns true for empty/sentinel songs (including PagodaMusicSubsystem.SilentSongAsset = PS_BlandMilcho_150).
+function M.IsPlaceholderSong(state)
+  if not state then return true end
+  local name = state.SongName
+  if type(name) ~= "string" or name == "" or name == "No Song" or name == "Unknown" then
+    return true
+  end
+  local path = state.AssetPath
+  if type(path) == "string" and path:find("PS_BlandMilcho_150", 1, true) then
+    return true
+  end
+  return false
+end
+
 -- Returns { key, artist, title, durationSec, isImported, songName } or nil.
 function M.Resolve(state)
-  if not state then return nil end
+  if M.IsPlaceholderSong(state) then return nil end
   local key = cleanKey(state)
   if not key then return nil end
 
