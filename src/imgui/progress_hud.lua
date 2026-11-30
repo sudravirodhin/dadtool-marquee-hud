@@ -124,10 +124,11 @@ local function renderPage1(vBox, snap)
 	})
 
 	local ach = snap.counts.achievements
+	local ch  = snap.counts.challenges
 	umg_factory.CreateTextBlock(vBox, "GlobalSummary", {
 		size = 10,
-		text = string.format("Achievements: %d/%d  ·  Visible Locked: %d  ·  Ready to Buy: %d",
-			ach.unlocked, ach.total, snap.visibleLockedTotal or 0, snap.buyableTotal or 0),
+		text = string.format("Achievements: %d/%d  ·  Challenges: %d/%d  ·  Ready to Buy: %d",
+			ach.unlocked, ach.total, ch.owned, ch.total or 0, snap.buyableTotal or 0),
 		color = COL_MUTED,
 	})
 
@@ -165,13 +166,14 @@ local function renderPage2(vBox, snap)
 	})
 
 	local ach = snap.counts.achievements
+	local ch  = snap.counts.challenges
 	local cos = snap.counts.cosmetics
 	local mem = snap.counts.memorabilia
 	umg_factory.CreateTextBlock(vBox, "GlobalCounts", {
 		size = 11,
 		text = string.format(
-			"Achievements: %d/%d  ·  Cosmetics: %d (%d ready)  ·  Memorabilia: %d (%d ready)",
-			ach.unlocked, ach.total, cos.owned, cos.buyable, mem.owned, mem.buyable),
+			"Achievements: %d/%d  ·  Challenges: %d/%d  ·  Cosmetics: %d (%d ready)  ·  Memorabilia: %d (%d ready)",
+			ach.unlocked, ach.total, ch.owned, ch.total or 0, cos.owned, cos.buyable, mem.owned, mem.buyable),
 		color = COL_MUTED,
 	})
 
@@ -186,12 +188,12 @@ local function renderPage2(vBox, snap)
 		color = (total > 0 and cleared >= total) and COL_GREEN or COL_CYAN,
 	})
 
-	section(vBox, "UnlocksSec", "VISIBLE LOCKED UNLOCKS")
+	section(vBox, "UnlocksSec", "UNLOCK PROGRESS")
 	local unlocks = snap.visibleUnlocks or {}
 	if #unlocks == 0 then
 		umg_factory.CreateTextBlock(vBox, "NoUnlocks", {
 			size = 11,
-			text = "  All visible progress unlocks complete! (Hidden/??? unlocks stay hidden)",
+			text = "  No active numeric/locked unlocks! (Hidden / ??? items stay hidden)",
 			color = COL_GREEN_TX,
 		})
 	else
@@ -205,7 +207,7 @@ local function renderPage2(vBox, snap)
 				color = COL_ROW,
 			})
 			local req = u.primary
-			if req and (req.target or 0) > 0 then
+			if req and (req.target or 0) > 1 then
 				local valTxt = formatReqValue(req.cur, req.target, req.unit)
 				local bar = progressBar(req.cur, req.target, 8)
 				local reqLbl = (req.label and req.label ~= "") and (" (" .. hud_utils.Clip(req.label, 22) .. ")") or ""
@@ -214,16 +216,20 @@ local function renderPage2(vBox, snap)
 					text = string.format("%s  %s%s", valTxt, bar, reqLbl),
 					color = req.met and COL_GREEN or COL_CYAN,
 				})
+			elseif req and req.label and req.label ~= "" then
+				umg_factory.CreateTextBlock(hBox, "UnlockProg_" .. i, {
+					size = 11, text = "Requires: " .. hud_utils.Clip(req.label, 34), color = COL_GOLD,
+				})
 			else
 				umg_factory.CreateTextBlock(hBox, "UnlockProg_" .. i, {
-					size = 11, text = "Locked (see hub/shop)", color = COL_GOLD,
+					size = 11, text = "Unlock in Story / Hub", color = COL_GOLD,
 				})
 			end
 		end
 		if #unlocks > limit then
 			umg_factory.CreateTextBlock(vBox, "MoreUnlocks", {
 				size = 10,
-				text = string.format("  ...and %d more visible locked items", #unlocks - limit),
+				text = string.format("  ...and %d more", #unlocks - limit),
 				color = COL_MUTED,
 			})
 		end

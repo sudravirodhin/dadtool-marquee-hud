@@ -21,12 +21,15 @@
 
 ## Screenshots
 
-| Story Mode Boss Finisher | Infinite Disco — Live HUD & Lyrics |
+| Story Mode Boss Fight — Lyrics & Live PB Delta | Story Mode Boss Finisher |
 |---|---|
-| ![Marquee synced karaoke lyrics and minimal live HUD during a Story Mode boss finisher](docs/screenshots/marquee-finisher-lyrics.jpg) | ![Marquee synced lyrics bar and bottom-left BPM/PB/Delta HUD during Infinite Disco gameplay](docs/screenshots/marquee-infinite-disco-lyrics.jpg) |
-| *Top-center karaoke lyrics bar + unobtrusive bottom-left BPM / PB / Delta overlay* | *Live synced karaoke bar + minimal bottom-left telemetry in Infinite Disco* |
+| ![Marquee synced karaoke lyrics clearing the boss health bar alongside live BPM, PB, and PB Delta](docs/screenshots/marquee-boss-combat-lyrics.jpg) | ![Marquee synced karaoke lyrics and minimal live HUD during a Story Mode boss finisher](docs/screenshots/marquee-finisher-lyrics.jpg) |
+| *Top-center lyrics bar cleanly clearing the boss HP bar + live BPM / PB / Delta* | *Top-center karaoke lyrics bar + unobtrusive bottom-left BPM / PB / Delta overlay* |
+| **Infinite Disco — Live HUD & Lyrics** | **`F6` Career Stats & Hub Status Badge** |
+| ![Marquee synced lyrics bar and bottom-left BPM/PB/Delta HUD during Infinite Disco gameplay](docs/screenshots/marquee-infinite-disco-lyrics.jpg) | ![Marquee F6 Career Stats overlay with UTF-8 song titles and bottom-right hub status badge](docs/screenshots/marquee-f6-career-stats.jpg) |
+| *Live synced karaoke bar + minimal bottom-left telemetry in Infinite Disco* | *`F6` Career Stats with full UTF-8 title support and quiet hub status badge* |
 | **`F4` Progress (Page 1) — Built-In Songs** | **`F4` Progress (Page 3) — Ability & Enemy Counters** |
-| ![Marquee F4 Built-In Songs completion checklist overlay](docs/screenshots/marquee-f4-builtin-songs.jpg) | ![Marquee F4 Ability and Enemy Counters overlay](docs/screenshots/marquee-f4-ability-counters.jpg) |
+| ![Marquee F4 Built-In Songs completion checklist overlay](docs/screenshots/marquee-f4-builtin-songs.jpg) | ![Marquee F4 Ability and Enemy Counters overlay in The Encore hub](docs/screenshots/marquee-f4-ability-counters.jpg) |
 | *44-track spoiler-free completion checklist with play counts and star ratings* | *Core moves, spoiler-free boss & special abilities, and enemy defeat tallies* |
 
 ## Features
@@ -36,7 +39,7 @@
 - **Minimal live HUD** — a compact bottom-left glance showing your **Personal Best (PB)**, live **PB Delta** trajectory (`+`/`-`), and active song **BPM** without duplicating the game's native Combo, Fever, or Multiplier readouts.
 - **Post-song Performance Report** — a score-share breakdown by move category (% of run + compact totals), Stars earned, PB notifications, and a level-up hero panel.
 - **Career Progression & Stats (`F6`)** — 20 persistent levels and titles with XP matched 1-to-1 to your official score, plus an in-game Career Stats panel showing top scores and most-played tracks from local history.
-- **Progress & Unlocks (`F4`)** — spoiler-free built-in song completion checklist (`44` playable tracks), visible unlock requirements, and all-time core moves, boss/special abilities, and enemy defeat counters, plus non-intrusive live toast alerts for new unlocks, milestones, and first-time song clears.
+- **Progress & Unlocks (`F4`)** — spoiler-free built-in song completion checklist (`44` playable tracks), challenge & unlock progress, and all-time core moves, boss/special abilities, and enemy defeat counters, plus non-intrusive live toast alerts for new unlocks, milestones, and first-time song clears.
 - **Hub status badge** — a quiet `"Marquee ON"` + current level indicator shown only in The Encore hub.
 - **Hitch Autopsy diagnostics (`F7` / `F8`)** — quiet-by-default per-stage timing, engine-call counters, and main-thread frame-gap attribution written to `Scripts/data/_hitch_autopsy.log` at song end or on demand (zero overhead when toggled off via `F7`).
 

@@ -213,6 +213,12 @@ local function humanizeTag(tag)
 		end
 		return humanizeWord(parts[#parts])
 	end
+	if #parts >= 3 and parts[1] == "Progression" and (parts[2] == "SongCompletion" or parts[2] == "LevelCompletion") then
+		return humanizeWord(parts[3])
+	end
+	if #parts >= 3 and parts[1] == "Progression" and parts[2] == "PickupItem" then
+		return humanizeWord(parts[#parts])
+	end
 	return humanizeWord(parts[#parts])
 end
 
@@ -497,6 +503,31 @@ local function walkCondition(cond, ctx, out, depth)
 				cur = metCount, target = #tags,
 				met = (metCount >= #tags),
 			}
+		elseif #tags == 1 then
+			local tag = tags[1]
+			if not tag:find("%.Dialogue%.") then
+				local met = isTagSetEntryComplete(tag, ctx)
+				local lbl
+				if startsWith(tag, "Progression.SongCompletion.") then
+					lbl = "Clear " .. humanizeWord(tag:sub(28))
+				elseif startsWith(tag, "Progression.LevelCompletion.") then
+					lbl = "Complete " .. humanizeWord(tag:sub(29))
+				elseif startsWith(tag, "Progression.Challenge.") then
+					lbl = "Challenge: " .. humanizeTag(tag)
+				elseif startsWith(tag, "Progression.PickupItem.") then
+					lbl = "Find " .. humanizeWord(tag:match("([^.]+)$") or tag)
+				else
+					lbl = humanizeTag(tag)
+				end
+				if lbl and lbl ~= "" then
+					out[#out + 1] = {
+						label = lbl,
+						cur = met and 1 or 0, target = 1,
+						met = met,
+						isHint = true,
+					}
+				end
+			end
 		end
 		return
 	end
@@ -518,10 +549,11 @@ end
 
 local function extractDefRequirements(defObj, wantedState, ctx)
 	local reqs = {}
-	if not is_valid(defObj) then return reqs end
+	local hasTargetDef = false
+	if not is_valid(defObj) then return reqs, false end
 	local defs = nil
 	pcall(function() defs = defObj.StateDefs end)
-	if not defs or not is_indexable(defs) then return reqs end
+	if not defs or not is_indexable(defs) then return reqs, false end
 
 	pcall(function()
 		defs:ForEach(function(_, elem)
@@ -533,6 +565,7 @@ local function extractDefRequirements(defObj, wantedState, ctx)
 				pcall(function() st = sd:GetTargetState() end)
 			end
 			if st ~= wantedState then return end
+			hasTargetDef = true
 			local cond = nil
 			pcall(function() cond = sd.AutoSetTrigger.Condition end)
 			if is_valid(cond) then
@@ -540,7 +573,7 @@ local function extractDefRequirements(defObj, wantedState, ctx)
 			end
 		end)
 	end)
-	return reqs
+	return reqs, hasTargetDef
 end
 
 local function pickPrimaryReq(reqs)
@@ -882,10 +915,16 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 	local watchedPurchasables = {}
 	local counts = {
 		achievements = { unlocked = 0, total = 0 },
-		cosmetics    = { locked = 0, buyable = 0, owned = 0 },
-		memorabilia  = { locked = 0, buyable = 0, owned = 0 },
-		upgrades     = { locked = 0, buyable = 0, owned = 0 },
-		challenges   = { locked = 0, buyable = 0, owned = 0 },
+		cosmetics    = { locked = 0, buyable = 0, owned = 0, total = 0 },
+		memorabilia  = { locked = 0, buyable = 0, owned = 0, total = 0 },
+		upgrades     = { locked = 0, buyable = 0, owned = 0, total = 0 },
+		challenges   = { locked = 0, buyable = 0, owned = 0, total = 0 },
+	}
+	local STATE_CATEGORIES = {
+		{ pfx = "Progression.PlayerCosmetics.", cls = "PagodaProgressionCosmeticItem",       cat = "Cosmetic",    bucket = counts.cosmetics,   targetState = 3 },
+		{ pfx = "Progression.Memorabilia.",     cls = "PagodaProgressionMemorabilia",        cat = "Memorabilia", bucket = counts.memorabilia, targetState = 3 },
+		{ pfx = "Progression.PlayerUpgrades.",  cls = "PagodaProgressionPlayerUpgradeItem", cat = "Upgrade",     bucket = counts.upgrades,    targetState = 3 },
+		{ pfx = "Progression.Challenge.",       cls = "PagodaProgressionChallenge",           cat = "Challenge",   bucket = counts.challenges,  targetState = 3 },
 	}
 
 	perf.Count("findAllOf", 1)
@@ -913,36 +952,56 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 							end
 						elseif scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
 							if not startsWith(tag, "Progression.AbilityCounter.") then
-								playthroughVals[tag] = cur
-								valObjs[tag] = v
+								-- Enforce exact UClass for state-bearing prefixes so inner composite
+								-- counters sharing the same tag (e.g. Challenge stats) never collide.
+								local matchedCat = nil
+								local isStatePrefix = false
 								if startsWith(tag, "Progression.JukeBoxSong.") then
-									jukeboxStates[tag] = cur
-								elseif startsWith(tag, "Progression.Unlockable.Achievement.") then
-									achStates[tag] = cur
-									achObjs[tag] = v
-								else
-									local cat, bucket = nil, nil
-									if startsWith(tag, "Progression.PlayerCosmetics.") then
-										cat, bucket = "Cosmetic", counts.cosmetics
-									elseif startsWith(tag, "Progression.Memorabilia.") then
-										cat, bucket = "Memorabilia", counts.memorabilia
-									elseif startsWith(tag, "Progression.PlayerUpgrades.") then
-										cat, bucket = "Upgrade", counts.upgrades
-									elseif startsWith(tag, "Progression.Challenge.") then
-										cat, bucket = "Challenge", counts.challenges
+									isStatePrefix = true
+									if safeClassName(v) == "PagodaProgressionJukeBoxSong" then
+										playthroughVals[tag] = cur
+										valObjs[tag] = v
+										jukeboxStates[tag] = cur
 									end
-									if bucket then
-										tallyState(bucket, cur)
+								elseif startsWith(tag, "Progression.Unlockable.Achievement.") then
+									isStatePrefix = true
+									if safeClassName(v) == "PagodaProgressionUnlockable" then
+										playthroughVals[tag] = cur
+										valObjs[tag] = v
+										achStates[tag] = cur
+										achObjs[tag] = v
+									end
+								else
+									for ci = 1, #STATE_CATEGORIES do
+										local row = STATE_CATEGORIES[ci]
+										if startsWith(tag, row.pfx) then
+											isStatePrefix = true
+											if safeClassName(v) == row.cls then
+												matchedCat = row
+											end
+											break
+										end
+									end
+									if matchedCat then
+										playthroughVals[tag] = cur
+										valObjs[tag] = v
+										matchedCat.bucket.total = matchedCat.bucket.total + 1
+										tallyState(matchedCat.bucket, cur)
 										if cur == 2 then
-											visibleLockedItems[#visibleLockedItems + 1] = { category = cat, tag = tag, val = v, targetState = 3 }
+											visibleLockedItems[#visibleLockedItems + 1] = {
+												category = matchedCat.cat, tag = tag, val = v, targetState = matchedCat.targetState,
+											}
 										end
 										if cur <= 2 and not tag:lower():find("%.test") then
 											watchedPurchasables[#watchedPurchasables + 1] = {
 												obj = v, tag = tag, kind = "unlock",
-												category = cat, name = humanizeTag(tag),
-												targetState = 3, prev = cur, done = false,
+												category = matchedCat.cat, name = humanizeTag(tag),
+												targetState = matchedCat.targetState, prev = cur, done = false,
 											}
 										end
+									elseif not isStatePrefix then
+										playthroughVals[tag] = cur
+										valObjs[tag] = v
 									end
 								end
 							end
@@ -998,21 +1057,23 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 		end
 	end
 
-	-- Evaluate visible Locked (state == 2) purchasables/challenges (strictly never 0 Hidden or 1 LockNoInfo)
+	-- Evaluate visible Locked (state == 2) purchasables/challenges (skip items with no StateDef trigger)
 	for i = 1, #visibleLockedItems do
 		local it = visibleLockedItems[i]
 		local defObj = nil
 		pcall(function() defObj = it.val.Definition end)
-		local reqs = extractDefRequirements(defObj, it.targetState, evalCtx)
-		local prim = pickPrimaryReq(reqs)
-		local ratio = (prim and prim.target > 0) and math.min(1, (prim.cur or 0) / prim.target) or -1
-		visibleUnlocks[#visibleUnlocks + 1] = {
-			category = it.category,
-			tag = it.tag,
-			name = humanizeTag(it.tag),
-			primary = prim,
-			ratio = ratio,
-		}
+		local reqs, hasTargetDef = extractDefRequirements(defObj, it.targetState, evalCtx)
+		if hasTargetDef then
+			local prim = pickPrimaryReq(reqs)
+			local ratio = (prim and prim.target > 0) and math.min(1, (prim.cur or 0) / prim.target) or -1
+			visibleUnlocks[#visibleUnlocks + 1] = {
+				category = it.category,
+				tag = it.tag,
+				name = humanizeTag(it.tag),
+				primary = prim,
+				ratio = ratio,
+			}
+		end
 	end
 
 	return {

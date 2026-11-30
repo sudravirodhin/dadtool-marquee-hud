@@ -1,6 +1,6 @@
 # Marquee Codebase Index (Auto-Generated)
 
-Updated: 2026-11-30 03:09 UTC | 25 `.lua` files | 6,654L / 216,912B (~54,228 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
+Updated: 2026-11-30 04:36 UTC | 25 `.lua` files | 6,722L / 219,812B (~54,953 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
 
 ## 1. Module Inventory (`disco-tracker/src/`)
 
@@ -10,9 +10,9 @@ Updated: 2026-11-30 03:09 UTC | 25 `.lua` files | 6,654L / 216,912B (~54,228 tok
 |`config.lua`|86|-|-|
 |`handlers/history_handler.lua`|192|json,log,perf|LoadHistory:67,SaveHistory:88,GetPB:132,UpdateBestRun:144|
 |`handlers/hud_handler.lua`|196|config,combat_stats,in_game_progress_hud,results_hud,status_indicator_hud,hud_utils,game_handles,perf|IsHubWorld:25,IsNonGameplayWorld:30,ClearCache:60,EnsureUI:65,HideResultsUI:77,SetState:84,SyncPreGame:117,SyncInGame:138,Sync:166,UpdateModStatus:174,RefreshLevel:186|
-|`handlers/progression_handler.lua`|1372|game_handles,hud_utils,lyrics_resolver,perf,log|SetBuiltinSongs:308,RecordCompletion:316,EnsureWatchers:1057,PollToasts:1183,Snapshot:1276|
+|`handlers/progression_handler.lua`|1433|game_handles,hud_utils,lyrics_resolver,perf,log|SetBuiltinSongs:314,RecordCompletion:322,EnsureWatchers:1118,PollToasts:1244,Snapshot:1337|
 |`imgui/in_game_progress_hud.lua`|184|config,hud_utils,umg_factory,perf|Create:25,Update:104,Destroy:138,SetVisibility:150,Toggle:158,IsAlive:169,IsValid:175|
-|`imgui/progress_hud.lua`|347|umg_factory,hud_utils,progression_handler|Show:278,Hide:317,IsShowing:328,Toggle:334|
+|`imgui/progress_hud.lua`|353|umg_factory,hud_utils,progression_handler|Show:284,Hide:323,IsShowing:334,Toggle:340|
 |`imgui/results_hud.lua`|242|umg_factory,hud_utils,log,config,perf|Show:193,Hide:232|
 |`imgui/stats_hud.lua`|149|umg_factory,hud_utils,history_handler|Show:55,Hide:132,IsShowing:139,Toggle:145|
 |`imgui/status_indicator_hud.lua`|143|umg_factory,hud_utils,config|Create:9,SetVisibility:82,Destroy:90,SetLevel:104,SetStatus:116,IsAlive:126,IsValid:132|
@@ -24,7 +24,7 @@ Updated: 2026-11-30 03:09 UTC | 25 `.lua` files | 6,654L / 216,912B (~54,228 tok
 |`lyrics/lyrics_hud.lua`|218|umg_factory,hud_utils,config,perf|Create:28,SetVisibility:94,Hide:102,Destroy:108,SetActive:120,Update:141,SetOpacity:167,ShowNotice:193,IsAlive:203,IsValid:209|
 |`lyrics/lyrics_resolver.lua`|84|-|ParseArtistTitle:13,IsPlaceholderSong:45,Resolve:59|
 |`lyrics/lyrics_store.lua`|108|log,json|LoadLrc:35,HasMiss:58,HasLrc:64,LoadOffset:70,SaveOffset:76,WriteCatalog:87|
-|`main.lua`|458|log,config,perf,game_handles,history_handler,hud_handler,combat_stats,hud_utils|-|
+|`main.lua`|459|log,config,perf,game_handles,history_handler,hud_handler,combat_stats,hud_utils|-|
 |`utils/game_handles.lua`|381|UEHelpers,hud_utils,config,log,perf|IsValidObj:56,IsIndexable:62,ClearAll:91,GetPlayerController:112,GetWorld:158,RefreshWorldIfChanged:189,GetMapId:260,IsHubWorld:267,IsNonGameplayWorld:274,GetGameMode:281,GetMusicSubsystem:288,GetScoreComponent:321,GetPlayerState:340,GetAttributeSet:361|
 |`utils/hud_utils.lua`|133|-|FLinearColor:24,FSlateColor:27,Commafy:32,SyncColor:39,Abbrev:52,Clip:66,is_indexable:100,GetFirstTArrayElement:113|
 |`utils/json.lua`|355|-|encode:132,decode:342|
@@ -41,6 +41,6 @@ Updated: 2026-11-30 03:09 UTC | 25 `.lua` files | 6,654L / 216,912B (~54,228 tok
 - **Hooks**: `main.lua:205` PlayerController:ReceiveEndPlay", `main.lua:212` GameMode:ResetPlayerAttributesForRespawn", `main.lua:222` LevelEnd:Construct", `main.lua:226` HighScores:Construct", `main.lua:230` LevelEnd:Destruct", `main.lua:245` "/Script/Engine.PlayerController:ClientRestart"
 - **Timers**: `main.lua:260` LoopInGameThreadWithDelay(intervalMs), `main.lua:262` LoopAsync(intervalMs), `main.lua:281` StartGameThreadLoop(TICK_MS)
 - **Keybinds (`main.lua`)**: none
-- **Lookups**: `progression_handler.lua`[FindAllOf:252,578,748,785,825,852,892]; `lyrics_handler.lua`[FindAllOf:378]; `game_handles.lua`[UEH.GetGameInstance:122,289, FindAllOf:309]; `umg_factory.lua`[StaticFindObject:35,142, UEH.GetGameInstance:85]
+- **Lookups**: `progression_handler.lua`[FindAllOf:258,611,781,818,858,885,931]; `lyrics_handler.lua`[FindAllOf:378]; `game_handles.lua`[UEH.GetGameInstance:122,289, FindAllOf:309]; `umg_factory.lua`[StaticFindObject:35,142, UEH.GetGameInstance:85]
 - **Disk I/O**: `history_handler.lua`[rb:56, wb:100,116,120]; `leveling.lua`[rb:70, wb:95,103]; `lyrics_handler.lua`[wb:33]; `lyrics_store.lua`[rb:18,26, wb:78,100]; `log.lua`[ab:83]; `perf.lua`[wb:415]
 - **UI Boundaries**: `hud_handler.lua`[SetVisibility:101,103,157,159,179,181]; `in_game_progress_hud.lua`[SetVisibility:77,165, IsInViewport:81, ToFText:92]; `status_indicator_hud.lua`[SetVisibility:69, IsInViewport:71, ToFText:73]; `toast_hud.lua`[IsInViewport:42, SetVisibility:44, ToFText:135,140]; `lyrics_hud.lua`[SetVisibility:73,103,129,137,149,163,179,187,200, IsInViewport:91, ToFText:128,136,178,186]; `umg_factory.lua`[ToFText:58,163,207,209, FText:67, Conv_StringToText:69]

@@ -389,6 +389,7 @@ BindGameThreadKey(Key.F3, function()
 	local s = _G.__SessionAggAccuracy
 	s.IsTrackerVisible = not s.IsTrackerVisible
 	hud_handler.UpdateModStatus(s)
+	log.info("[F3] tracker HUD " .. (s.IsTrackerVisible and "ON" or "OFF"))
 end)
 
 -- F4: Built-in song completion, unlocks & ability/enemy counters (Pages 1 -> 2 -> 3 -> Close)
