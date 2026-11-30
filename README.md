@@ -21,10 +21,13 @@
 
 ## Screenshots
 
-| Story Mode Boss Finisher | Live Boss Combat HUD |
+| Story Mode Boss Finisher | Infinite Disco — Live HUD & Lyrics |
 |---|---|
-| ![Marquee synced karaoke lyrics and minimal live HUD during a Story Mode boss finisher](docs/screenshots/marquee-finisher-lyrics.jpg) | ![Marquee synced lyrics bar and bottom-left BPM/PB/Delta overlay in boss combat](docs/screenshots/marquee-story-boss-hud.jpg) |
-| *Top-center karaoke lyrics bar + unobtrusive bottom-left BPM / PB / Delta overlay* | *Multi-mode synced lyrics during Story Mode combat* |
+| ![Marquee synced karaoke lyrics and minimal live HUD during a Story Mode boss finisher](docs/screenshots/marquee-finisher-lyrics.jpg) | ![Marquee synced lyrics bar and bottom-left BPM/PB/Delta HUD during Infinite Disco gameplay](docs/screenshots/marquee-infinite-disco-lyrics.jpg) |
+| *Top-center karaoke lyrics bar + unobtrusive bottom-left BPM / PB / Delta overlay* | *Live synced karaoke bar + minimal bottom-left telemetry in Infinite Disco* |
+| **`F4` Progress (Page 1) — Built-In Songs** | **`F4` Progress (Page 3) — Ability & Enemy Counters** |
+| ![Marquee F4 Built-In Songs completion checklist overlay](docs/screenshots/marquee-f4-builtin-songs.jpg) | ![Marquee F4 Ability and Enemy Counters overlay](docs/screenshots/marquee-f4-ability-counters.jpg) |
+| *44-track spoiler-free completion checklist with play counts and star ratings* | *Core moves, spoiler-free boss & special abilities, and enemy defeat tallies* |
 
 ## Features
 

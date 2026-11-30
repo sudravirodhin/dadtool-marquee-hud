@@ -11,13 +11,6 @@ do local ok, m = pcall(require, "leveling.leveling"); if ok then leveling = m en
 
 M.widget = nil
 
--- keep long "Artist - Title" names from blowing out the panel width
-local function clip(s, n)
-  s = tostring(s or "")
-  if #s > n then return s:sub(1, n - 1) .. "…" end
-  return s
-end
-
 local function isRealSong(name)
   return name and name ~= "" and name ~= "No Song" and name ~= "Unknown"
 end
@@ -60,7 +53,10 @@ local function section(box, title)
 end
 
 function M.Show()
-  if M.widget and M.widget:IsValid() then pcall(function() M.widget:RemoveFromParent() end) end
+  if M.widget then
+    pcall(function() if M.widget:IsValid() then M.widget:RemoveFromParent() end end)
+  end
+  M.widget = nil
 
   local hud = umg_factory.CreateHUD("CareerStatsHUD")
   if not hud then return end
@@ -108,7 +104,7 @@ function M.Show()
   else
     for i, e in ipairs(s.favorites) do
       local hBox = umg_factory.CreateHorizontalBox(vBox, "FavH" .. i)
-      umg_factory.CreateTextBlock(hBox, "FavN" .. i, { size = 12, text = clip(e.name, 46) .. "  ", color = hud_utils.FSlateColor(1, 1, 1, 0.85) })
+      umg_factory.CreateTextBlock(hBox, "FavN" .. i, { size = 12, text = hud_utils.Clip(e.name, 46) .. "  ", color = hud_utils.FSlateColor(1, 1, 1, 0.85) })
       umg_factory.CreateTextBlock(hBox, "FavP" .. i, { size = 12, text = string.format("×%d", e.plays), color = hud_utils.FSlateColor(1, 0.82, 0.15, 0.9) })
     end
   end
@@ -119,7 +115,7 @@ function M.Show()
   else
     for i, e in ipairs(s.topScores) do
       local hBox = umg_factory.CreateHorizontalBox(vBox, "TopH" .. i)
-      umg_factory.CreateTextBlock(hBox, "TopN" .. i, { size = 12, text = clip(e.name, 42) .. "  ", color = hud_utils.FSlateColor(1, 1, 1, 0.85) })
+      umg_factory.CreateTextBlock(hBox, "TopN" .. i, { size = 12, text = hud_utils.Clip(e.name, 42) .. "  ", color = hud_utils.FSlateColor(1, 1, 1, 0.85) })
       umg_factory.CreateTextBlock(hBox, "TopS" .. i, { size = 12, text = hud_utils.Abbrev(e.score), color = hud_utils.FSlateColor(0.4, 1, 0.6, 0.95) })
     end
   end

@@ -61,6 +61,31 @@ function M.Abbrev(n)
 	return sign .. string.format("%.2e", n)   -- absurdly large -> scientific
 end
 
+-- UTF-8-safe display truncation (counts code points via Lua 5.4 utf8; never slices mid-character,
+-- preventing invalid UTF-8 errors when marshaling strings into UE FText/FString).
+function M.Clip(s, n)
+	s = tostring(s or "")
+	if not n or n <= 0 then return "" end
+	if utf8 and utf8.len and utf8.offset then
+		local len = utf8.len(s)
+		if len then
+			if len <= n then return s end
+			local byteEnd = utf8.offset(s, n)
+			if byteEnd and byteEnd > 1 then
+				return s:sub(1, byteEnd - 1) .. "…"
+			end
+		end
+	end
+	if #s <= n then return s end
+	local cut = n - 1
+	while cut > 0 do
+		local b = s:byte(cut + 1)
+		if not b or b < 0x80 or b >= 0xC0 then break end
+		cut = cut - 1
+	end
+	return s:sub(1, cut) .. "…"
+end
+
 local function _call_is_valid(obj)
 	return obj:IsValid()
 end

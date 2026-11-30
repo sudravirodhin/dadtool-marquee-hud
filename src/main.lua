@@ -394,7 +394,10 @@ end)
 -- F4: Built-in song completion, unlocks & ability/enemy counters (Pages 1 -> 2 -> 3 -> Close)
 BindGameThreadKey(Key.F4, function()
 	if stats_hud and stats_hud.IsShowing() then pcall(stats_hud.Hide) end
-	if progress_hud then pcall(progress_hud.Toggle) end
+	if progress_hud then
+		local ok, err = pcall(progress_hud.Toggle)
+		if not ok then log.warn("[F4] progress_hud toggle failed: " .. tostring(err)) end
+	end
 end)
 
 -- F5: Debug Status Print
@@ -438,7 +441,10 @@ end)
 -- F6: Career Stats panel (toggle)
 BindGameThreadKey(Key.F6, function()
 	if progress_hud and progress_hud.IsShowing() then pcall(progress_hud.Hide) end
-	if stats_hud then pcall(stats_hud.Toggle) end
+	if stats_hud then
+		local ok, err = pcall(stats_hud.Toggle)
+		if not ok then log.warn("[F6] stats_hud toggle failed: " .. tostring(err)) end
+	end
 end)
 
 -- F7: Toggle Hitch Autopsy profiler ON / OFF (dumping report on OFF)

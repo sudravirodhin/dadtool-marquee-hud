@@ -25,18 +25,6 @@ local COL_GREEN    = hud_utils.FSlateColor(0.35, 1, 0.55, 0.95)
 local COL_GREEN_TX = hud_utils.FSlateColor(0.78, 1, 0.85, 0.88)
 local COL_GOLD     = hud_utils.FSlateColor(1, 0.85, 0.25, 0.92)
 
-local function clip(s, n)
-	s = tostring(s or "")
-	local len = utf8 and utf8.len(s)
-	if len then
-		if len <= n then return s end
-		local byteEnd = utf8.offset(s, n)
-		return (byteEnd and s:sub(1, byteEnd - 1) or s:sub(1, n - 1)) .. "…"
-	end
-	if #s > n then return s:sub(1, n - 1) .. "…" end
-	return s
-end
-
 local function progressBar(cur, target, width)
 	width = width or 10
 	local ratio = 0
@@ -99,7 +87,7 @@ local function renderSongRow(colBox, idx, row)
 			size = 11, text = "[x] ", color = COL_GREEN,
 		})
 		umg_factory.CreateTextBlock(hBox, "SongNm_" .. idx, {
-			size = 11, text = clip(row.name, 25), color = COL_GREEN_TX,
+			size = 11, text = hud_utils.Clip(row.name, 25), color = COL_GREEN_TX,
 		})
 		local suffix = string.format("  ×%d", row.clears or 1)
 		if (row.stars or 0) > 0 then
@@ -113,7 +101,7 @@ local function renderSongRow(colBox, idx, row)
 			size = 11, text = "[ ] ", color = row.hidden and COL_DIM or COL_CYAN,
 		})
 		umg_factory.CreateTextBlock(hBox, "SongNm_" .. idx, {
-			size = 11, text = clip(row.name, 28), color = row.hidden and COL_DIM or COL_ROW,
+			size = 11, text = hud_utils.Clip(row.name, 28), color = row.hidden and COL_DIM or COL_ROW,
 		})
 	end
 end
@@ -213,14 +201,14 @@ local function renderPage2(vBox, snap)
 			local hBox = umg_factory.CreateHorizontalBox(vBox, "UnlockRow_" .. i)
 			umg_factory.CreateTextBlock(hBox, "UnlockName_" .. i, {
 				size = 11,
-				text = string.format("  [%s] %s  ", u.category, clip(u.name, 26)),
+				text = string.format("  [%s] %s  ", u.category, hud_utils.Clip(u.name, 26)),
 				color = COL_ROW,
 			})
 			local req = u.primary
 			if req and (req.target or 0) > 0 then
 				local valTxt = formatReqValue(req.cur, req.target, req.unit)
 				local bar = progressBar(req.cur, req.target, 8)
-				local reqLbl = (req.label and req.label ~= "") and (" (" .. clip(req.label, 22) .. ")") or ""
+				local reqLbl = (req.label and req.label ~= "") and (" (" .. hud_utils.Clip(req.label, 22) .. ")") or ""
 				umg_factory.CreateTextBlock(hBox, "UnlockProg_" .. i, {
 					size = 11,
 					text = string.format("%s  %s%s", valTxt, bar, reqLbl),
