@@ -17,7 +17,7 @@
 
 **Marquee** is a lightweight, read-only HUD and synced-lyrics mod for *Dead as Disco*. It adds a drift-free karaoke lyrics bar, a minimal live Personal Best / PB Delta / BPM overlay, a post-song score-share breakdown, persistent 20-level progression, a Career Stats panel, and built-in Hitch Autopsy diagnostics.
 
-> ✅ **Status — Verified In-Game (`v0.4.44`).** Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
+> ✅ **Status — `v0.4.45` (Latest).** Built on the verified `v0.4.44` runtime baseline tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Story boss fights, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
 
 ## Screenshots
 

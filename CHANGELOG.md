@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.45] - 2026-11-30
+
+### New Features — Optional English Translation Subtitles (`<stem>.en.lrc`)
+- **Bilingual / non-English `.en.lrc` sidecar support (`config.lua`, `lyrics/lyrics_store.lua`, `lyrics/lyrics_engine.lua`, `lyrics/lyrics_hud.lua`, `lyrics/lyrics_handler.lua`)**:
+  - Added `LYRICS_TRANSLATION_MODE` (`"sub"` = original/romanized + English subtitle below; `"replace"` = replace active/upcoming lines when a translation exists; `"off"` = ignore `.en.lrc`) and `LYRICS_TRANS_FONT_SIZE = 14`.
+  - Added binary (`"rb"`) `lyrics_store.LoadTranslationLrc(loadedStem, key)` checking `<loadedStem>.en.lrc` first and falling back to `<key>.en.lrc` when a mode override lacks its own sidecar.
+  - Added an `O(N)` two-pointer timestamp merge (`<= 0.08s`) in `lyrics_engine.Load()` (skipping blank cues and case-insensitive identical lines) and zero-allocation `cur, nxt, cursor, trans, nextTrans` returns from `lyrics_engine.At()`.
+  - Added `Lyrics_Trans` between `Lyrics_Current` and `Lyrics_Next` in `lyrics_hud` with dirty-checked `SetText(ToFText(...))` and cached visibility (`COLLAPSED` when blank so English-only songs/lines take zero vertical space).
+
+### Bug Fixes & Polish
+- **UTF-8-safe `F6` Career Stats truncation (`utils/hud_utils.lua`, `imgui/stats_hud.lua`, `imgui/progress_hud.lua`, `main.lua`)**: Added shared UTF-8-aware `hud_utils.Clip(s, n)` preventing mid-codepoint slicing on Japanese/CJK song titles (verified in-game), plus `log.warn` error logging on `F4`/`F6` toggles.
+- **`F4` Page 2 unlock classification (`handlers/progression_handler.lua`, `imgui/progress_hud.lua`)**: Enforced exact primary UClass filtering (`PagodaProgressionChallenge`, `PagodaProgressionCosmeticItem`, `PagodaProgressionMemorabilia`, `PagodaProgressionPlayerUpgradeItem`, `PagodaProgressionJukeBoxSong`, `PagodaProgressionUnlockable`) so inner `PagodaProgressionCounter` sub-objects never spoof locked Challenge rows or toasts; skipped defaults with empty `StateDefs`; added single-tag condition hints, `Challenges: C/T` summary counts, and the `UNLOCK PROGRESS` heading.
+- **Boss health bar clearance (`config.lua`)**: Lowered `LYRICS_POS_Y` from `60` to `112` so top-center lyrics sit cleanly below Story Mode boss health bars at 1080p (verified in-game on Dahlia).
+- **`F3` HUD toggle logging (`main.lua`)**: Added `[F3] tracker HUD ON/OFF` logging to `UE4SS.log`.
+
+### Documentation
+- Expanded `README.md` with a 6-image in-game screenshot gallery, `F3`/`F4`/`F6` notes, and translation config docs, and added §3a to `docs/IMPORTER_LRC_SPEC.md` specifying `<stem>.en.lrc`.
+
 ## [0.4.44] - 2026-11-29
 
 > **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 356-second / 5,293-tick session with **0 crashes**, **0.103ms average tick cost**, **0 post-boot slow Marquee ticks**, and **319 songs** cataloged (`55/55` built-in tracks exporting `fmodEvent`), including synced playback on *La Pantera (Radio Edit)* and *Faith* plus `F4` progression tracking.
