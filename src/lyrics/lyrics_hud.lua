@@ -11,10 +11,12 @@ local perf = require("utils.perf")
 
 M.widget = nil
 M.curText = nil
+M.transText = nil
 M.nextText = nil
 M._active = true
-M._lastCur, M._lastNext = nil, nil
-M._vis = nil   -- cached widget visibility — avoids widget:GetVisibility(), which throws on UE4SS v4.0.0
+M._lastCur, M._lastTrans, M._lastNext = nil, nil, nil
+M._vis = nil      -- cached widget visibility — avoids widget:GetVisibility(), which throws on UE4SS v4.0.0
+M._transVis = nil -- cached Lyrics_Trans visibility
 M._opacity = nil
 
 local function call_set_justification(tb, j)
@@ -23,6 +25,19 @@ end
 
 local function call_is_valid(w)
   return w:IsValid()
+end
+
+local function call_set_visibility(w, vis)
+  w:SetVisibility(vis)
+end
+
+local function set_trans_vis(v)
+  if M._transVis == v then return end
+  if M.transText and M.transText:IsValid() then
+    M._transVis = v
+    perf.Count("setVis", 1)
+    pcall(call_set_visibility, M.transText, v)
+  end
 end
 
 function M.Create()
@@ -46,6 +61,15 @@ function M.Create()
     shadowColor = hud_utils.FLinearColor(0, 0, 0, 1),
     outline = { size = 2, color = hud_utils.FLinearColor(0, 0, 0, 1) },
   })
+  local trans = umg_factory.CreateTextBlock(vBox, "Lyrics_Trans", {
+    size = cfg.LYRICS_TRANS_FONT_SIZE or 14,
+    text = "",
+    color = hud_utils.FSlateColor(0.82, 0.92, 1.0, 0.88),
+    skew = 0.12,
+    shadowOffset = { X = 1, Y = 1 },
+    shadowColor = hud_utils.FLinearColor(0, 0, 0, 1),
+    outline = { size = 1, color = hud_utils.FLinearColor(0, 0, 0, 1) },
+  })
   local nxt = umg_factory.CreateTextBlock(vBox, "Lyrics_Next", {
     size = cfg.LYRICS_NEXT_FONT_SIZE or 13,
     text = "",
@@ -56,9 +80,15 @@ function M.Create()
   })
   -- center each line within the bar (ETextJustify::Center = 1)
   pcall(call_set_justification, cur, 1)
+  pcall(call_set_justification, trans, 1)
   pcall(call_set_justification, nxt, 1)
+  if trans and trans:IsValid() then
+    pcall(call_set_visibility, trans, hud_utils.Visibility.COLLAPSED)
+  end
 
-  M.curText, M.nextText = cur, nxt
+  M.curText, M.transText, M.nextText = cur, trans, nxt
+  M._lastTrans = ""
+  M._transVis = hud_utils.Visibility.COLLAPSED
   umg_factory.ApplyAlignment(canvas, border, cfg.LYRICS_ALIGNMENT or "bottom",
     { X = cfg.LYRICS_POS_X or 0, Y = cfg.LYRICS_POS_Y or -70 })
 
@@ -67,10 +97,6 @@ function M.Create()
   M._opacity = 1
   hud:AddToViewport(998)
   M.widget = hud
-end
-
-local function call_set_visibility(w, vis)
-  w:SetVisibility(vis)
 end
 
 local function call_remove_from_parent(w)
@@ -100,6 +126,8 @@ function M.SetVisibility(v)
 end
 
 function M.Hide()
+  set_trans_vis(hud_utils.Visibility.COLLAPSED)
+  M._lastTrans = ""
   M.SetVisibility(hud_utils.Visibility.HIDDEN)
 end
 
@@ -111,9 +139,11 @@ function M.Destroy()
   end
   M.widget = nil
   M.curText = nil
+  M.transText = nil
   M.nextText = nil
-  M._lastCur, M._lastNext = nil, nil
+  M._lastCur, M._lastTrans, M._lastNext = nil, nil, nil
   M._vis = nil
+  M._transVis = nil
   M._opacity = nil
 end
 
@@ -138,7 +168,18 @@ local function update_next_text(nxt)
   end
 end
 
-function M.Update(currentText, nextText)
+local function update_trans_text(trans)
+  if not (M.transText and M.transText:IsValid()) then return end
+  if trans ~= "" then
+    perf.Count("setText", 1)
+    M.transText:SetText(umg_factory.ToFText(trans))
+    set_trans_vis(hud_utils.Visibility.VISIBLE)
+  else
+    set_trans_vis(hud_utils.Visibility.COLLAPSED)
+  end
+end
+
+function M.Update(currentText, nextText, transText)
   if not M._active then return end
   if not M.widget or not M.widget:IsValid() then return end
   if not (M.curText and M.nextText) then return end
@@ -152,9 +193,14 @@ function M.Update(currentText, nextText)
 
   local t0 = perf.Begin()
   local nxt = nextText or ""
+  local trans = transText or ""
   if cur ~= M._lastCur then
     pcall(update_cur_text, cur)
     M._lastCur = cur
+  end
+  if trans ~= M._lastTrans then
+    pcall(update_trans_text, trans)
+    M._lastTrans = trans
   end
   if nxt ~= M._lastNext then
     pcall(update_next_text, nxt)
@@ -196,7 +242,8 @@ function M.ShowNotice(text)
   M.SetOpacity(1)
   pcall(show_notice_cur, text)
   pcall(show_notice_next)
-  M._lastCur, M._lastNext = nil, nil
+  set_trans_vis(hud_utils.Visibility.COLLAPSED)
+  M._lastCur, M._lastTrans, M._lastNext = nil, "", nil
   M.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
 end
 

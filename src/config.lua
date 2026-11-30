@@ -36,6 +36,8 @@ cfg.LYRICS_POS_X = 0               -- horizontal nudge (px)
 cfg.LYRICS_POS_Y = 112             -- offset from anchor edge (+ = down from top; 112 clears native top-center boss health bars at 1080p)
 cfg.LYRICS_FONT_SIZE = 20          -- current line
 cfg.LYRICS_NEXT_FONT_SIZE = 13     -- upcoming line preview
+cfg.LYRICS_TRANS_FONT_SIZE = 14        -- optional English translation subtitle (.en.lrc)
+cfg.LYRICS_TRANSLATION_MODE = "sub"    -- "sub" = original + English below, "replace" = English when present, "off" = ignore .en.lrc
 cfg.LYRICS_NEXT_PREVIEW_MAX_SEC = 10 -- hide upcoming preview when >N sec away (avoids spoiling across instrumentals/loops; 0 = unlimited)
 cfg.LYRICS_SHOW_NOTICE = true      -- brief "lyrics not found" message at song start when none cached
 cfg.LYRICS_NOTICE_HOLD_TICKS = 28  -- ticks held at full before fading (~1.7s at 60ms)

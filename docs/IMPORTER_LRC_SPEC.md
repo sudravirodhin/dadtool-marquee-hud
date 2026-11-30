@@ -71,6 +71,7 @@ Files in that directory, **all keyed by `<key>` = the song's `ImportedSongUnique
 | File | Who writes it | Meaning |
 |------|---------------|---------|
 | `<key>.lrc` | **the importer** ✅ | synced lyrics (this spec) |
+| `<stem>.en.lrc` | **the importer** *(optional)* | sparse English translation sidecar (`<key>.<mode>.en.lrc` or `<key>.en.lrc`) |
 | `<key>.miss` | Marquee, or importer (optional) | "no synced lyrics exist" — suppresses re-fetch attempts |
 | `<key>.offset` | **Marquee only — do NOT write** ⛔ | the player's live F9/F10 fine-tune nudge, in seconds |
 
@@ -125,6 +126,14 @@ Rules the parser enforces / tolerates:
 - Blank lines and lines without a stamp are ignored (good for spacing your source file).
 
 Keep it line-level (one timestamp → one displayed line). Word-karaoke isn't rendered.
+
+### 3a. Optional English translation sidecars (`<stem>.en.lrc`)
+
+For non-English or bilingual tracks, the importer may write an optional sparse `<stem>.en.lrc` file (UTF-8, no BOM, LF) next to `<stem>.lrc` (`<key>.<mode>.en.lrc` matching a mode override, falling back to `<key>.en.lrc`):
+
+- Uses matching `[mm:ss.xx]` timestamps (`<= 0.08s` tolerance) and supports `[offset:ms]`.
+- Non-English lines carry a concise English translation: `[00:08.10]This night never ends`.
+- Pure-English lines and instrumental breaks emit an empty stamp (`[00:14.36]`) or omit the line, collapsing the subtitle row cleanly so English lines take no extra vertical space.
 
 ---
 

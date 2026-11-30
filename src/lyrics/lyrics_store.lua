@@ -54,6 +54,30 @@ function M.LoadLrc(key, mode)
   return nil, nil
 end
 
+-- Optional sparse English translation sidecar ("<loadedStem>.en.lrc", falling back to
+-- "<key>.en.lrc" when a mode override exists without its own translation sidecar).
+function M.LoadTranslationLrc(loadedStem, key)
+  if type(loadedStem) == "string" and loadedStem ~= "" then
+    local stemPath = DIR .. loadedStem .. ".en.lrc"
+    local stemContent = readFile(stemPath)
+    if stemContent ~= nil then
+      log.debug(string.format("[lyrics] LoadTranslationLrc stem=%s path=%s content_len=%d",
+        tostring(loadedStem), stemPath, #stemContent))
+      return stemContent, loadedStem
+    end
+  end
+  if type(key) == "string" and key ~= "" and key ~= loadedStem then
+    local keyPath = DIR .. key .. ".en.lrc"
+    local keyContent = readFile(keyPath)
+    if keyContent ~= nil then
+      log.debug(string.format("[lyrics] LoadTranslationLrc fallback key=%s path=%s content_len=%d",
+        tostring(key), keyPath, #keyContent))
+      return keyContent, key
+    end
+  end
+  return nil, nil
+end
+
 -- Have we already recorded "no synced lyrics available" for this key?
 function M.HasMiss(key)
   if not key or key == "" then return false end

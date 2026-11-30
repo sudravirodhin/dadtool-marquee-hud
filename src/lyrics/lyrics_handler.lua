@@ -44,6 +44,8 @@ local NOTICE_FADE = cfg.LYRICS_NOTICE_FADE_TICKS or 18
 M._notice = 0   -- remaining notice ticks (hold+fade); 0 = inactive
 M._songKey = nil
 M._loadedStem = nil  -- actual LRC filename stem loaded ("<key>.<mode>" or "<key>")
+M._transStem = nil   -- translation sidecar stem loaded ("<loadedStem>" or "<key>")
+M._lastTrans = nil
 M._gameMode = nil
 M._songOffset = 0   -- per-song lyric offset (sec): + = lyrics earlier
 M._offsetReadout = 0
@@ -85,6 +87,8 @@ function M.OnSongStart(state)
   M._notice = 0
   M._songKey = nil
   M._loadedStem = nil
+  M._transStem = nil
+  M._lastTrans = nil
   M._gameMode = nil
   M._songOffset = 0
   M._offsetReadout = 0
@@ -127,12 +131,22 @@ function M.OnSongStart(state)
 
   local parsed = text and lrc.parse(text) or nil
   if parsed and #parsed.lines > 0 then
-    engine.Load(parsed)
+    local transMode = cfg.LYRICS_TRANSLATION_MODE or "sub"
+    local transParsed = nil
+    if transMode ~= "off" then
+      perf.Count("diskRead", 1)
+      local transText, transStem = store.LoadTranslationLrc(M._loadedStem, info.key)
+      if transText then
+        transParsed = lrc.parse(transText)
+        M._transStem = transStem
+      end
+    end
+    local matchedTrans = engine.Load(parsed, transParsed)
     M._active = true
-    M.EnsureUI()                 -- create the bar now that there's something to show
+    M.EnsureUI()                    -- create the bar now that there's something to show
     lyrics_hud.SetActive(true)
     lyrics_hud.SetOpacity(1)
-    lyrics_hud.Update("", "")    -- start blank; Tick fills the current line
+    lyrics_hud.Update("", "", "")   -- start blank; Tick fills the current line
     -- confirm lyrics are loaded if there's a wait before the first non-empty line
     local firstT = 0
     for i = 1, #parsed.lines do
@@ -148,6 +162,10 @@ function M.OnSongStart(state)
     end
     log.info(string.format("[lyrics] loaded %d lines for '%s' (key=%s, mode=%s, lrc=%s.lrc)",
       #parsed.lines, tostring(info.title), tostring(info.key), tostring(mode or "none"), tostring(M._loadedStem)))
+    if transParsed then
+      log.info(string.format("[lyrics] loaded translation %s.en.lrc (%d/%d lines matched, mode=%s)",
+        tostring(M._transStem), matchedTrans or 0, #parsed.lines, tostring(transMode)))
+    end
     perf.End("lyrics_load", t0)
     return
   end
@@ -174,6 +192,8 @@ function M.OnSongEnd()
   M._active = false
   M._notice = 0
   M._lastMarkedCur = nil
+  M._transStem = nil
+  M._lastTrans = nil
   lyrics_hud.Hide()   -- HIDE not destroy: reuse the bar across songs to avoid create/destroy churn
                       -- (avoids rebuilding the bar every song); GC'd on map change anyway
 end
@@ -187,6 +207,8 @@ function M.OnWorldChanged()
   M._resolvedMetaKey = nil
   M._songKey = nil
   M._loadedStem = nil
+  M._transStem = nil
+  M._lastTrans = nil
   M._gameMode = nil
   lyrics_hud.Destroy()
 end
@@ -264,13 +286,25 @@ function M.Tick(state)
   end
 
   local pos = rawPos + (cfg.LYRICS_OFFSET_SEC or 0) + (M._songOffset or 0)
-  local cur, nxt = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC)
+  local cur, nxt, _, trans, nextTrans = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC)
+
+  local tMode = cfg.LYRICS_TRANSLATION_MODE or "sub"
+  if tMode == "replace" then
+    cur = (trans and trans ~= "") and trans or cur
+    nxt = (nextTrans and nextTrans ~= "") and nextTrans or nxt
+    trans = ""
+  elseif tMode == "off" then
+    trans = ""
+  else
+    trans = trans or ""
+  end
 
   -- brief on-screen readout right after a nudge
   if M._offsetReadout and M._offsetReadout > 0 then
     M._offsetReadout = M._offsetReadout - 1
     if cur == nil or cur == "" then
       cur = string.format("lyric offset %+.1fs", M._songOffset or 0)
+      trans = ""
     else
       nxt = string.format("[offset %+.1fs]", M._songOffset or 0)
     end
@@ -282,7 +316,8 @@ function M.Tick(state)
     M._lastMarkedCur = cur
     mark(string.format("t=%.1f cur=%s", pos, tostring(cur and cur:sub(1, 48) or "")))
   end
-  lyrics_hud.Update(cur or "", nxt or "")
+  M._lastTrans = trans
+  lyrics_hud.Update(cur or "", nxt or "", trans or "")
 
   perf.End("lyrics_tick", t0)
   return rawPos

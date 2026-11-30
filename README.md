@@ -34,7 +34,7 @@
 
 ## Features
 
-- **Synced lyrics** — a karaoke bar that tracks the game's live audio playhead so lines stay drift-free through pauses and restarts, with live per-song timing nudges (`F9`/`F10`/`F11`) saved to disk.
+- **Synced lyrics** — a karaoke bar that tracks the game's live audio playhead so lines stay drift-free through pauses and restarts, with live per-song timing nudges (`F9`/`F10`/`F11`) saved to disk and optional English translation subtitles (`<stem>.en.lrc` sidecars for bilingual/non-English tracks).
 - **DaD-native telemetry** — polls the game's own official combat tallies (Score, Max Combo, peak Multiplier, Stars) instead of hooking individual combat abilities or inventing hit-accuracy grades.
 - **Minimal live HUD** — a compact bottom-left glance showing your **Personal Best (PB)**, live **PB Delta** trajectory (`+`/`-`), and active song **BPM** without duplicating the game's native Combo, Fever, or Multiplier readouts.
 - **Post-song Performance Report** — a score-share breakdown by move category (% of run + compact totals), Stars earned, PB notifications, and a level-up hero panel.
@@ -83,7 +83,7 @@ Just want our crash-patched UE4SS build for *Dead as Disco* without Marquee?
 
 Marquee is **display-only** for lyrics: it reads local `.lrc` files and **never fetches, generates, or bundles copyrighted lyrics**.
 
-At boot, Marquee writes a catalog manifest of all built-in and imported songs to `ue4ss/Mods/Marquee/Scripts/data/lyrics/_catalog.jsonl`. The companion CLI **[dadtool-importer](https://github.com/sudravirodhin/dadtool-importer)** reads `_catalog.jsonl` and generates synced `<key>.lrc` files directly into `ue4ss/Mods/Marquee/Scripts/data/lyrics/` (including optional Romaji transliteration and `startSongOffset` baking). The full on-disk contract is documented in [`docs/IMPORTER_LRC_SPEC.md`](docs/IMPORTER_LRC_SPEC.md).
+At boot, Marquee writes a catalog manifest of all built-in and imported songs to `ue4ss/Mods/Marquee/Scripts/data/lyrics/_catalog.jsonl`. The companion CLI **[dadtool-importer](https://github.com/sudravirodhin/dadtool-importer)** reads `_catalog.jsonl` and generates synced `<key>.lrc` files (plus optional sparse `<stem>.en.lrc` English translation sidecars) directly into `ue4ss/Mods/Marquee/Scripts/data/lyrics/` (including optional Romaji transliteration and `startSongOffset` baking). The full on-disk contract is documented in [`docs/IMPORTER_LRC_SPEC.md`](docs/IMPORTER_LRC_SPEC.md).
 
 ## Keybinds
 
@@ -113,6 +113,8 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 | `LYRICS_ALIGNMENT` | `"top"` | Screen anchor for the lyrics bar (`"top"`, `"bottom"`, `"center"`, etc.). |
 | `LYRICS_OFFSET_SEC` | `0.0` | Global lyric timing offset in seconds (per-song nudges stack on top). |
 | `LYRICS_FONT_SIZE` | `20` | Active lyric line font size (`LYRICS_NEXT_FONT_SIZE = 13` for upcoming preview). |
+| `LYRICS_TRANS_FONT_SIZE` | `14` | Optional English translation subtitle font size (`.en.lrc` sidecars). |
+| `LYRICS_TRANSLATION_MODE` | `"sub"` | Translation display: `"sub"` (under original), `"replace"` (English when present), or `"off"`. |
 | `LYRICS_NEXT_PREVIEW_MAX_SEC` | `10` | Hide upcoming lyric preview when `>N` sec away (prevents spoiling across instrumentals/loops; `0` = unlimited). |
 | `LYRICS_DUMP_CATALOG` | `true` | Dump `_catalog.jsonl` at boot for `dadtool-importer` lyric generation. |
 | `LYRICS_DISABLE_ON_CHALLENGES` | `false` | Skip lyrics on challenge/infinite maps if desired. |
