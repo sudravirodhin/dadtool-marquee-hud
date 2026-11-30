@@ -33,7 +33,7 @@ cfg.LYRICS_TICK_MS = 60            -- playhead poll interval (ms) for smooth lin
 cfg.LYRICS_OFFSET_SEC = 0.0        -- global nudge if lyrics run early/late (seconds)
 cfg.LYRICS_ALIGNMENT = "top"       -- a hud_utils.Alignments key ("top"/"bottom"/"center"/...)
 cfg.LYRICS_POS_X = 0               -- horizontal nudge (px)
-cfg.LYRICS_POS_Y = 60              -- offset from the anchor edge (px; + = down from top, - = up from bottom)
+cfg.LYRICS_POS_Y = 112             -- offset from anchor edge (+ = down from top; 112 clears native top-center boss health bars at 1080p)
 cfg.LYRICS_FONT_SIZE = 20          -- current line
 cfg.LYRICS_NEXT_FONT_SIZE = 13     -- upcoming line preview
 cfg.LYRICS_NEXT_PREVIEW_MAX_SEC = 10 -- hide upcoming preview when >N sec away (avoids spoiling across instrumentals/loops; 0 = unlimited)

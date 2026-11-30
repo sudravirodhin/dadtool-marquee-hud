@@ -19,6 +19,13 @@
 
 > ✅ **Status — Verified In-Game (`v0.4.44`).** Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
 
+## Screenshots
+
+| Story Mode Boss Finisher | Live Boss Combat HUD |
+|---|---|
+| ![Marquee synced karaoke lyrics and minimal live HUD during a Story Mode boss finisher](docs/screenshots/marquee-finisher-lyrics.jpg) | ![Marquee synced lyrics bar and bottom-left BPM/PB/Delta overlay in boss combat](docs/screenshots/marquee-story-boss-hud.jpg) |
+| *Top-center karaoke lyrics bar + unobtrusive bottom-left BPM / PB / Delta overlay* | *Multi-mode synced lyrics during Story Mode combat* |
+
 ## Features
 
 - **Synced lyrics** — a karaoke bar that tracks the game's live audio playhead so lines stay drift-free through pauses and restarts, with live per-song timing nudges (`F9`/`F10`/`F11`) saved to disk.

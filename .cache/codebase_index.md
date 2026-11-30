@@ -1,6 +1,6 @@
 # Marquee Codebase Index (Auto-Generated)
 
-Updated: 2026-11-29 07:30 UTC | 25 `.lua` files | 6,639L / 216,370B (~54,092 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
+Updated: 2026-11-30 01:50 UTC | 25 `.lua` files | 6,639L / 216,398B (~54,099 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
 
 ## 1. Module Inventory (`disco-tracker/src/`)
 
