@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.46] - 2026-12-02
+
 ### Changed
 
 - **Cached Playthrough `F4` Progression Snapshot & Staggered Boot Scans (`handlers/progression_handler.lua`, `main.lua`, `lyrics/lyrics_handler.lua`, `imgui/progress_hud.lua`)**:
@@ -19,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.4.45] - 2026-11-30
 
 ### New Features — Optional English Translation Subtitles (`<stem>.en.lrc`)
+
 - **Bilingual / non-English `.en.lrc` sidecar support (`config.lua`, `lyrics/lyrics_store.lua`, `lyrics/lyrics_engine.lua`, `lyrics/lyrics_hud.lua`, `lyrics/lyrics_handler.lua`)**:
   - Added `LYRICS_TRANSLATION_MODE` (`"sub"` = original/romanized + English subtitle below; `"replace"` = replace active/upcoming lines when a translation exists; `"off"` = ignore `.en.lrc`) and `LYRICS_TRANS_FONT_SIZE = 14`.
   - Added binary (`"rb"`) `lyrics_store.LoadTranslationLrc(loadedStem, key)` checking `<loadedStem>.en.lrc` first and falling back to `<key>.en.lrc` when a mode override lacks its own sidecar.
@@ -26,19 +29,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `Lyrics_Trans` between `Lyrics_Current` and `Lyrics_Next` in `lyrics_hud` with dirty-checked `SetText(ToFText(...))` and cached visibility (`COLLAPSED` when blank so English-only songs/lines take zero vertical space).
 
 ### Bug Fixes & Polish
+
 - **UTF-8-safe `F6` Career Stats truncation (`utils/hud_utils.lua`, `imgui/stats_hud.lua`, `imgui/progress_hud.lua`, `main.lua`)**: Added shared UTF-8-aware `hud_utils.Clip(s, n)` preventing mid-codepoint slicing on Japanese/CJK song titles (verified in-game), plus `log.warn` error logging on `F4`/`F6` toggles.
 - **`F4` Page 2 unlock classification (`handlers/progression_handler.lua`, `imgui/progress_hud.lua`)**: Enforced exact primary UClass filtering (`PagodaProgressionChallenge`, `PagodaProgressionCosmeticItem`, `PagodaProgressionMemorabilia`, `PagodaProgressionPlayerUpgradeItem`, `PagodaProgressionJukeBoxSong`, `PagodaProgressionUnlockable`) so inner `PagodaProgressionCounter` sub-objects never spoof locked Challenge rows or toasts; skipped defaults with empty `StateDefs`; added single-tag condition hints, `Challenges: C/T` summary counts, and the `UNLOCK PROGRESS` heading.
 - **Boss health bar clearance (`config.lua`)**: Lowered `LYRICS_POS_Y` from `60` to `112` so top-center lyrics sit cleanly below Story Mode boss health bars at 1080p (verified in-game on Dahlia).
 - **`F3` HUD toggle logging (`main.lua`)**: Added `[F3] tracker HUD ON/OFF` logging to `UE4SS.log`.
 
 ### Documentation
+
 - Expanded `README.md` with a 6-image in-game screenshot gallery, `F3`/`F4`/`F6` notes, and translation config docs, and added §3a to `docs/IMPORTER_LRC_SPEC.md` specifying `<stem>.en.lrc`.
 
 ## [0.4.44] - 2026-11-29
 
-> **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 356-second / 5,293-tick session with **0 crashes**, **0.103ms average tick cost**, **0 post-boot slow Marquee ticks**, and **319 songs** cataloged (`55/55` built-in tracks exporting `fmodEvent`), including synced playback on *La Pantera (Radio Edit)* and *Faith* plus `F4` progression tracking.
+> **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 356-second / 5,293-tick session with **0 crashes**, **0.103ms average tick cost**, **0 post-boot slow Marquee ticks**, and **319 songs** cataloged (`55/55` built-in tracks exporting `fmodEvent`), including synced playback on _La Pantera (Radio Edit)_ and _Faith_ plus `F4` progression tracking.
 
 ### New Features — Progress & Unlocks Panel (`F4`) & Live Toasts
+
 - **3-page spoiler-free Progress & Unlocks panel (`handlers/progression_handler.lua`, `imgui/progress_hud.lua`, `main.lua`, `README.md`)**:
   - **Page 1 (`BUILT-IN SONGS`)**: Tracks completions across all 44 playable built-in tracks (`UIVisibility ~= 2`, combining Infinite Disco save scopes, `PagodaProgressionSongCompletion`, and live in-session clears) with `[ ]` remaining / `[x]` cleared checkmarks, play counts, and best star ratings while masking hidden Jukebox tracks (`JukeBoxSongState == 0`).
   - **Page 2 (`UNLOCKS & MILESTONES`)**: Surfaces visible locked unlock requirements (`cur / target` resolved from `AutoSetTrigger.Condition` trees, strictly hiding `Hidden = 0` and `LockNoInfo = 1` items as well as non-progress achievements) alongside 10 all-time career summary counters.
@@ -46,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Zero-hitch live progression toasts (`imgui/toast_hud.lua`, `handlers/progression_handler.lua`, `config.lua`)**: Added `PROGRESS_TOASTS_ENABLED = true` and a reusable queued top-right toast banner driven by cached `UObject*` pointers (`0` `FindAllOf` scans during gameplay; `1 Hz` / `0.5 Hz` checks plus `OnResults`) alerting on first-time built-in song clears, newly unlocked achievements/cosmetics/memorabilia/upgrades/challenges, visible `25/50/75/90%` unlock thresholds, and ability/defeat round milestones.
 
 ### Lyrics Alignment & Multi-Mode Support
+
 - **O(1) cached game-mode classification (`utils/game_handles.lua`)**: Classifies maps once per transition into `"infinite"`, `"challenge"`, `"story"`, or `nil` via `game_handles.GetGameMode()`.
 - **Optional scenario-override `.lrc` & `.offset` lookup (`lyrics/lyrics_store.lua`, `lyrics/lyrics_handler.lua`)**: Checks `<key>.<mode>.lrc` first at song start before falling back to `<key>.lrc`, and binds `F9`/`F10`/`F11` offsets to `<loadedStem>.offset`.
 - **Catalog `fmodEvent` export (`lyrics/lyrics_handler.lua`, `lyrics/lyrics_store.lua`, `docs/IMPORTER_LRC_SPEC.md`)**: Exports each song's short `FMODEvent` name in `_catalog.jsonl` (`55/55` built-in tracks) so `dadtool-importer` maps FMOD `.bank` timelines directly.
@@ -53,13 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Song-change & sync diagnostics (`main.lua`, `lyrics/lyrics_handler.lua`)**: Also triggers metadata reloads when `AssetPath` changes, logs `mode` + loaded `.lrc` stem on load, and adds `Mode`, `LyricsKey`, `lrc`, `offset`, and live `TimelinePos` to the `F5` status dump.
 
 ### Documentation
+
 - Recorded the `KismetTextLibrary:Conv_TextToString` `FMallocBinned2` fatal assert hazard (`0x00004000`) in `.cache/engine_limits.md`.
 
 ## [0.4.43] - 2026-11-28
 
-> **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 12-minute / 10,869-tick session including a Japanese UTF-8 imported track (*Omoi - スノウドライヴ(01.23)*) with **0 crashes**, **0.103ms average tick cost**, only **2 total boot-only `FindAllOf` scans**, and **0 slow Marquee ticks after startup**.
+> **Verified In-Game**: Tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across a 12-minute / 10,869-tick session including a Japanese UTF-8 imported track (_Omoi - スノウドライヴ(01.23)_) with **0 crashes**, **0.103ms average tick cost**, only **2 total boot-only `FindAllOf` scans**, and **0 slow Marquee ticks after startup**.
 
 ### Performance & Polish
+
 - **Eliminated `FindAllOf("PagodaMusicSubsystem")` transition spikes (`utils/game_handles.lua`)**: `PagodaMusicSubsystem` is `GameInstance`-scoped and persists across map/song transitions; added `_musicGiAddr` validation and stopped clearing `_music` in `RefreshWorldIfChanged()` and `ClearAll()` unless `includeGameInstance == true` or the handle becomes invalid (with a `1.5s` fallback cooldown). Reduced subsystem discovery scans from ~23×/session (`11–17ms` each) to once at boot, dropping `on_song_start` average cost from `11.4ms` to `0.25ms` (`0` slows).
 - **Silenced `"No Song"` / `PS_BlandMilcho_150` placeholder reload spam (`lyrics/lyrics_resolver.lua`, `lyrics/lyrics_handler.lua`)**: added `IsPlaceholderSong(state)` filtering empty/`"No Song"`/`"Unknown"` titles and `PagodaMusicSubsystem.SilentSongAsset` (`PS_BlandMilcho_150`), guarded `Resolve()`, `OnSongStart()`, and `Tick()` cleanly (ending active lyrics if returning to placeholder), and updated the catalog boot log to reference `dadtool-importer`.
 - **Standalone repository & README refresh (`README.md`)**: detached from the upstream fork network while retaining MIT attribution to hort / DiscoTracker, updated Steam binary paths (`PagodaSteam-Win64-Shipping.exe`) and `_catalog.jsonl` documentation, expanded config/diagnostics references, and moved the AI disclosure to the bottom section.
@@ -69,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > **Verified In-Game**: Tested across a 47-minute / 12-song session (Startup, Main Menu, The Encore hub, and Infinite Disco) with **0 crashes**, **0.101ms average tick cost** across 42,169 ticks, and **319 songs** dumped to `_catalog.jsonl`.
 
 ### Performance & Stability
+
 - Added **`utils/game_handles.lua`**: O(1) cached `LocalPlayers[1].PlayerController` lookup, cached `World:GetAddress()` transition detection with precomputed map flags, cached `ScoreComponent`/`PlayerState`/`PlayerOnlyAttributeSet`/`PagodaMusicSubsystem`, and throttled `FindAllOf` fallbacks — eliminating steady-state `GUObjectArray` full-object scans.
 - Consolidated 5 separate `LoopAsync` / `LoopInGameThreadWithDelay` timers into a **single unified GameThread scheduler** (`TICK_INTERVAL_MS = 50`) in `main.lua`, sharing playhead timeline reads between lyrics and combat stats, deferring catalog dumps out of active songs, and marshaling all keybinds (`F2`/`F3`/`F5`–`F11`) cleanly onto `ExecuteInGameThread`.
 - Eliminated per-tick `ToFText`/`FText` engine leaks and closure allocations across `umg_factory.lua`, `in_game_progress_hud.lua`, `status_indicator_hud.lua`, `lyrics_hud.lua`, and `combat_stats.lua` via pre-allocated colors, cached font assets, dirty checks on text/color/visibility/opacity, static `pcall` helpers, `noAutoAdd` border parenting, and `IsAlive()` fast checks.
@@ -79,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `lyrics_handler.DumpCatalogManifest()` to read `PagodaSongCatalogSubsystem.SongAssets` directly before falling back to `GetAllSongs()` (restoring `_catalog.jsonl` generation), short-circuited `"No Song"`/`"Unknown"` placeholder lyric loads in `OnSongStart`, replaced `ResultsHUD`'s outlined font spacer with a zero-glyph `Border` spacer to reduce Slate font atlas flushes, and switched boot/hook log dashes to ASCII `--`.
 
 ### Diagnostics (Hitch Autopsy)
+
 - Added **`utils/perf.lua`**: enabled by default (`PERF_DEBUG = true` in quiet mode `PERF_VERBOSE = false`; zero overhead when disabled via **F7**), live toggle via **F7**, instant report dump via **F8** (and auto-dump on song end when enabled) to `data/_hitch_autopsy.log` with per-stage timing stats, operation counters (`findAllOf`, `staticFind`, `setText`, `toFText`, `diskRead`, `diskWrite`), Lua GC memory delta attribution, and a 64-slot hitch ring buffer distinguishing `MARQUEE(...)` spikes, `LUA_GC`, and `ENGINE_OR_UE_GC` main-thread stalls.
 
 ## [0.4.41] - 2026-11-12
@@ -452,7 +463,8 @@ _DiscoTracker upstream history below._
 - Accuracy and Combo monitoring.
 - HighScore persistence.
 
-[unreleased]: https://github.com/sudravirodhin/dadtool-marquee-hud/compare/v0.4.30...HEAD
+[unreleased]: https://github.com/sudravirodhin/dadtool-marquee-hud/compare/v0.4.46...HEAD
+[0.4.46]: https://github.com/sudravirodhin/dadtool-marquee-hud/compare/v0.4.30...v0.4.46
 [0.4.30]: https://github.com/sudravirodhin/dadtool-marquee-hud/compare/v0.4.29...v0.4.30
 [0.4.29]: https://github.com/sudravirodhin/dadtool-marquee-hud/compare/v0.4.28...v0.4.29
 [0.4.28]: https://github.com/sudravirodhin/dadtool-marquee-hud/compare/v0.4.27...v0.4.28
