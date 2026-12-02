@@ -130,6 +130,9 @@ local function ClearAllSubsystemCaches()
 	if lyrics_handler and lyrics_handler.ClearCache then
 		lyrics_handler.ClearCache()
 	end
+	if progression_handler and progression_handler.InvalidateCache then
+		pcall(progression_handler.InvalidateCache)
+	end
 end
 
 --[[ ============ SONG LIFECYCLE ============ --]]
@@ -213,6 +216,8 @@ local function RegisterLifecycleHooks()
 		pcall(function()
 			if not hud_handler.IsNonGameplayWorld() then
 				OnSongStart()
+			elseif progression_handler and progression_handler.InvalidateCache then
+				progression_handler.InvalidateCache()
 			end
 		end)
 	end)
@@ -275,6 +280,7 @@ local CATALOG_RETRY_TICKS = math.max(1, math.floor(8000 / TICK_MS))
 local _tickCount = 0
 local _hudTickCount = 0
 local _catalogTries = 0
+local _progRetryPending = false
 
 local STATE_LABELS = { "PRE", "PLAY", "RES" }
 
@@ -296,6 +302,9 @@ StartGameThreadLoop(TICK_MS, function()
 		if toast_hud then pcall(toast_hud.OnWorldChanged) end
 		if lyrics_handler and lyrics_handler.OnWorldChanged then
 			pcall(lyrics_handler.OnWorldChanged)
+		end
+		if progression_handler and progression_handler.InvalidateCache then
+			pcall(progression_handler.InvalidateCache)
 		end
 	end
 	perf.End("world_sync", tw)
@@ -342,22 +351,43 @@ StartGameThreadLoop(TICK_MS, function()
 		end
 	end
 
-	if cfg.LYRICS_DUMP_CATALOG ~= false and not state.__dumpedCatalog
+	local hubEntered = (worldChanged and game_handles.IsHubWorld())
+	local didCatalogThisTick = false
+	if (cfg.LYRICS_DUMP_CATALOG ~= false or cfg.PROGRESS_TOASTS_ENABLED ~= false)
+		and not state.__dumpedCatalog
 		and curState ~= hud_handler.States.IN_GAME
-		and (_tickCount == 1 or (_tickCount % CATALOG_RETRY_TICKS == 0)) then
+		and (_tickCount == 1 or hubEntered or (_tickCount % CATALOG_RETRY_TICKS == 0)) then
+		didCatalogThisTick = true
 		_catalogTries = _catalogTries + 1
 		local capped = _catalogTries >= 15
-		local n = nil
-		pcall(function() if lyrics_handler then n = lyrics_handler.DumpCatalogManifest() end end)
-		if type(n) == "number" or capped then
+		if not lyrics_handler or not lyrics_handler.DumpCatalogManifest then
 			state.__dumpedCatalog = true
+		else
+			local okD, n = pcall(lyrics_handler.DumpCatalogManifest)
+			if (okD and type(n) == "number") or capped then
+				state.__dumpedCatalog = true
+			end
 		end
 	end
 
-	if cfg.PROGRESS_TOASTS_ENABLED ~= false and progression_handler and not progression_handler._watchersReady
-		and curState ~= hud_handler.States.IN_GAME
-		and ((worldChanged and game_handles.IsHubWorld()) or _tickCount == 1 or (_tickCount % CATALOG_RETRY_TICKS == 0)) then
-		pcall(progression_handler.EnsureWatchers)
+	if cfg.PROGRESS_TOASTS_ENABLED ~= false and progression_handler
+		and curState ~= hud_handler.States.IN_GAME then
+		if didCatalogThisTick then
+			if hubEntered or (_tickCount % CATALOG_RETRY_TICKS == 0) then
+				_progRetryPending = true
+			end
+		elseif progression_handler.IsDiscoveryActive()
+			or _progRetryPending
+			or hubEntered
+			or (_tickCount % CATALOG_RETRY_TICKS == 0) then
+			_progRetryPending = false
+			if progression_handler.NeedsRefresh() then
+				local okS = pcall(progression_handler.StepDiscovery)
+				if not okS then
+					pcall(progression_handler.InvalidateCache)
+				end
+			end
+		end
 	end
 
 	perf.SetTickState(STATE_LABELS[hud_handler.CurrentState] or "?")

@@ -134,6 +134,15 @@ function M.SyncPreGame(sessionState, hudTickCount)
 	end
 end
 
+local function refreshTrackerHud(liveState)
+	if liveState.IsTrackerVisible and not isSongPaused() then
+		in_game_progress_hud.Update(liveState)
+		in_game_progress_hud.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
+	else
+		in_game_progress_hud.SetVisibility(hud_utils.Visibility.HIDDEN)
+	end
+end
+
 --- Active gameplay tick (IN_GAME): poll combat stats, fold with sharedPos, update live HUD.
 function M.SyncInGame(sessionState, sharedPos, hudTickCount)
 	if M.CurrentState ~= M.States.IN_GAME then return end
@@ -151,13 +160,7 @@ function M.SyncInGame(sessionState, sharedPos, hudTickCount)
 
 	local snap = combat_stats.Poll(hudTickCount)
 	combat_stats.Accumulate(liveState, snap, sharedPos)
-	in_game_progress_hud.Update(liveState)
-
-	if liveState.IsTrackerVisible and not isSongPaused() then
-		in_game_progress_hud.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
-	else
-		in_game_progress_hud.SetVisibility(hud_utils.Visibility.HIDDEN)
-	end
+	refreshTrackerHud(liveState)
 
 	perf.End("hud_sync", t0)
 end
@@ -175,11 +178,7 @@ function M.UpdateModStatus(sessionState)
 	local liveState = sessionState or _G.__SessionAggAccuracy
 	status_indicator_hud.SetStatus(liveState.IsTrackerVisible)
 	if M.CurrentState == M.States.IN_GAME then
-		if liveState.IsTrackerVisible and not isSongPaused() then
-			in_game_progress_hud.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
-		else
-			in_game_progress_hud.SetVisibility(hud_utils.Visibility.HIDDEN)
-		end
+		refreshTrackerHud(liveState)
 	end
 end
 

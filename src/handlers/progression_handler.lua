@@ -9,13 +9,15 @@ local resolver = require("lyrics.lyrics_resolver")
 local perf = require("utils.perf")
 local log = require("utils.log")
 
-local is_valid = game_handles.IsValidObj
 local is_indexable = game_handles.IsIndexable
 
-M._builtinSongs     = nil    -- populated once at boot by lyrics_handler.DumpCatalogManifest()
+M._builtinSongs     = nil    -- populated once at boot by lyrics_handler.DumpCatalogManifest() or getBuiltinSongs()
 M._builtinKeySet    = {}     -- [key] = true for playable built-in tracks
 M._sessionClears    = {}     -- [songKey] = { clears = N, stars = S } captured on OnResults
-M._achAssets        = nil    -- cached valid PagodaAchievementDataAsset UObjects
+M._achCatalog       = nil    -- cached immutable achievement metadata { { tag, name, track }, ... }
+M._defCache         = {}     -- cached immutable Definition condition specs keyed by "<kind>:<tag>:<state>"
+M._snapCache        = nil    -- cached UObject* handles keyed to current Playthrough scope
+M._discovery        = nil    -- staggered PRE_GAME discovery state
 
 -- Live toast-watcher state (seeded once outside gameplay; polled in O(1) via cached UObject ptrs)
 M._watchersReady    = false
@@ -97,6 +99,14 @@ local ENEMY_LABELS = {
 	["Grunt.Mosher"]        = "Mosher",
 }
 
+local STATE_CATEGORIES = {
+	{ pfx = "Progression.PlayerCosmetics.", cls = "PagodaProgressionCosmeticItem",       cat = "Cosmetic",    bucketKey = "cosmetics",   targetState = 3 },
+	{ pfx = "Progression.Memorabilia.",     cls = "PagodaProgressionMemorabilia",        cat = "Memorabilia", bucketKey = "memorabilia", targetState = 3 },
+	{ pfx = "Progression.PlayerUpgrades.",  cls = "PagodaProgressionPlayerUpgradeItem", cat = "Upgrade",     bucketKey = "upgrades",    targetState = 3 },
+	{ pfx = "Progression.Challenge.",       cls = "PagodaProgressionChallenge",           cat = "Challenge",   bucketKey = "challenges",  targetState = 3 },
+}
+
+local function call_is_valid(obj) return obj:IsValid() end
 local function call_get_addr(obj) return obj:GetAddress() end
 local function call_get_class(obj) return obj:GetClass() end
 local function call_get_fname(obj) return obj:GetFName() end
@@ -109,6 +119,16 @@ local function call_song_stars(obj) return obj:GetBestStarRating() end
 local function call_col_reached(obj) return obj:GetNumReached() end
 local function call_col_total(obj) return obj:GetNum() end
 local function call_get_current_state(obj) return obj.CurrentState end
+local function call_get_field(obj, key) return obj[key] end
+local function call_get_all_songs(sub) return sub:GetAllSongs() end
+local function call_get_imported_uid(song) return song:GetImportedSongUniqueID() end
+local function call_get_target_state(sd) return sd:GetTargetState() end
+
+local function is_valid(obj)
+	if not obj then return false end
+	local ok, valid = pcall(call_is_valid, obj)
+	return ok and valid == true
+end
 
 local function get_addr(obj)
 	if not is_valid(obj) then return nil end
@@ -116,10 +136,24 @@ local function get_addr(obj)
 	return ok and addr or nil
 end
 
+local function safe_field(obj, key)
+	if obj == nil then return nil end
+	local ok, res = pcall(call_get_field, obj, key)
+	if ok then return res end
+	return nil
+end
+
+local function safe_call1(fn, arg)
+	if arg == nil then return nil end
+	local ok, res = pcall(fn, arg)
+	if ok then return res end
+	return nil
+end
+
 local function unwrap(elem)
 	if elem ~= nil and is_indexable(elem) then
-		local okG, fn = pcall(function() return elem.get end)
-		if okG and type(fn) == "function" then
+		local fn = safe_field(elem, "get")
+		if type(fn) == "function" then
 			local okU, inner = pcall(fn, elem)
 			if okU and inner ~= nil then return inner end
 		end
@@ -139,9 +173,49 @@ end
 
 local function safeTagName(tagStruct)
 	if tagStruct == nil or not is_indexable(tagStruct) then return "" end
-	local ok, tn = pcall(function() return tagStruct.TagName end)
-	if not ok or tn == nil then return "" end
+	local tn = safe_field(tagStruct, "TagName")
+	if tn == nil then return "" end
 	return safeName(tn)
+end
+
+local _tmpList = nil
+local function _collect_tag_cb(_, elem)
+	local tn = safeTagName(unwrap(elem))
+	if tn ~= "" then
+		_tmpList[#_tmpList + 1] = tn
+	end
+end
+local function _collect_unwrapped_cb(_, elem)
+	local obj = unwrap(elem)
+	if obj ~= nil then
+		_tmpList[#_tmpList + 1] = obj
+	end
+end
+local function _collect_statedef_cb(_, elem)
+	local sd = unwrap(elem)
+	if not is_valid(sd) then return end
+	local st = safe_field(sd, "State")
+	if type(st) ~= "number" then
+		st = safe_call1(call_get_target_state, sd)
+	end
+	if type(st) == "number" then
+		local trigger = safe_field(sd, "AutoSetTrigger")
+		local cond = (trigger ~= nil and is_indexable(trigger)) and safe_field(trigger, "Condition") or nil
+		_tmpList[#_tmpList + 1] = { state = st, cond = is_valid(cond) and cond or nil }
+	end
+end
+local function call_foreach_tag(arr) arr:ForEach(_collect_tag_cb) end
+local function call_foreach_unwrapped(arr) arr:ForEach(_collect_unwrapped_cb) end
+local function call_foreach_statedef(arr) arr:ForEach(_collect_statedef_cb) end
+
+local function runForEachCollect(arr, callFn)
+	local out = {}
+	if not arr or not is_indexable(arr) then return out end
+	local prev = _tmpList
+	_tmpList = out
+	pcall(callFn, arr)
+	_tmpList = prev
+	return out
 end
 
 local function safeClassName(obj)
@@ -232,20 +306,13 @@ local function formatInnerName(innerName, baseLabel)
 end
 
 local function collectTagContainer(container)
-	local out = {}
-	if container == nil or not is_indexable(container) then return out end
-	local okArr, arr = pcall(function() return container.GameplayTags end)
-	if not okArr or not arr or not is_indexable(arr) then return out end
-	pcall(function()
-		arr:ForEach(function(_, elem)
-			local tagStruct = unwrap(elem)
-			local tn = safeTagName(tagStruct)
-			if tn ~= "" then
-				out[#out + 1] = tn
-			end
-		end)
-	end)
-	return out
+	if container == nil or not is_indexable(container) then return {} end
+	local arr = safe_field(container, "GameplayTags")
+	return runForEachCollect(arr, call_foreach_tag)
+end
+
+function M.HasBuiltinSongs()
+	return M._builtinSongs ~= nil and #M._builtinSongs > 0
 end
 
 -- Extract playable built-in songs once if DumpCatalogManifest hasn't populated M._builtinSongs yet.
@@ -260,48 +327,40 @@ local function getBuiltinSongs()
 	local sub = cats[1]
 	if not is_valid(sub) then return {} end
 
-	local list = {}
-	local arr = nil
-	pcall(function() arr = sub.SongAssets end)
+	local arr = safe_field(sub, "SongAssets")
 	if not arr or not is_indexable(arr) then
-		pcall(function() arr = sub:GetAllSongs() end)
+		arr = safe_call1(call_get_all_songs, sub)
 	end
 	if not arr or not is_indexable(arr) then return {} end
 
-	pcall(function()
-		arr:ForEach(function(_, elem)
-			local song = unwrap(elem)
-			if not is_valid(song) then return end
-			local okF, full = pcall(call_get_fullname, song)
-			if not okF or type(full) ~= "string" or full:find("Default__", 1, true) then return end
-
-			local imported = false
-			pcall(function() imported = (song.bImportedSong == true) end)
-			local uid = nil
-			pcall(function() uid = song:GetImportedSongUniqueID() end)
-			if imported or (uid ~= nil and uid ~= 0 and uid ~= "0" and uid ~= "") then return end
-
-			local name = ""
-			pcall(function() name = song.SongName:ToString() end)
-			if resolver.IsPlaceholderSong({ SongName = name, AssetPath = full }) then return end
-
-			local uiVis = 1
-			pcall(function() uiVis = song.UIVisibility end)
-			if uiVis == 2 then return end   -- EPagodaSongUIVisibility::Hide
-
-			local key = full:match("([^.]+)$") or full
-			local jbTag, progTag = "", ""
-			pcall(function() jbTag = safeTagName(song.JukeBoxSongTag) end)
-			pcall(function() progTag = safeTagName(song.ProgressionTag) end)
-
-			list[#list + 1] = {
-				key = key,
-				name = (name ~= "" and name) or key,
-				jukeboxTag = jbTag,
-				progTag = progTag,
-			}
-		end)
-	end)
+	local list = {}
+	local songs = runForEachCollect(arr, call_foreach_unwrapped)
+	for i = 1, #songs do
+		local song = songs[i]
+		if is_valid(song) then
+			local full = safe_call1(call_get_fullname, song)
+			if type(full) == "string" and not full:find("Default__", 1, true) then
+				local imported = (safe_field(song, "bImportedSong") == true)
+				local uid = safe_call1(call_get_imported_uid, song)
+				if not imported and (uid == nil or uid == 0 or uid == "0" or uid == "") then
+					local name = safeName(safe_field(song, "SongName"))
+					if not resolver.IsPlaceholderSong({ SongName = name, AssetPath = full }) then
+						local uiVis = safe_field(song, "UIVisibility")
+						if uiVis == nil then uiVis = 1 end
+						if uiVis ~= 2 then   -- EPagodaSongUIVisibility::Hide
+							local key = full:match("([^.]+)$") or full
+							list[#list + 1] = {
+								key = key,
+								name = (name ~= "" and name) or key,
+								jukeboxTag = safeTagName(safe_field(song, "JukeBoxSongTag")),
+								progTag = safeTagName(safe_field(song, "ProgressionTag")),
+							}
+						end
+					end
+				end
+			end
+		end
+	end
 
 	if #list > 0 then
 		M._builtinSongs = list
@@ -338,6 +397,9 @@ function M.RecordCompletion(state, mode)
 	entry.clears = entry.clears + 1
 	local s = tonumber(state.StarsAtEnd) or 0
 	if s > entry.stars then entry.stars = s end
+	-- A completed run can spawn new InfiniteDiscoSong / DefeatedEnemy variables; drop handle cache so next F4/hub rescans.
+	M._snapCache = nil
+	M._discovery = nil
 	log.debug(string.format("[progression] recorded session clear: %s (mode=%s, stars=%d)", key, tostring(mode), s))
 
 	if M._watchersReady and M._builtinKeySet[key] and not M._knownClearedKeys[key] then
@@ -378,135 +440,90 @@ local function isTagSetEntryComplete(tag, ctx)
 	return cur >= 1
 end
 
-local function walkCondition(cond, ctx, out, depth)
+-- Parse immutable Definition condition tree into pure-Lua specs (zero UObject* pointers retained).
+local function walkConditionParse(cond, specs, depth)
 	if depth > 8 or not is_valid(cond) then return end
 	local cls = safeClassName(cond)
 	if cls == "" then return end
 
 	if cls == "PagodaProgressionCondition_Value" then
-		local tags = {}
-		pcall(function() tags = collectTagContainer(cond.TagsToInclude) end)
+		local tags = collectTagContainer(safe_field(cond, "TagsToInclude"))
 		if #tags == 0 then return end
 
-		local res = nil
-		pcall(function() res = cond.Resolver end)
+		local res = safe_field(cond, "Resolver")
 		if not is_valid(res) then return end
 
 		local innerName = ""
 		local resCls = safeClassName(res)
 		for _ = 1, 4 do
 			if resCls ~= "PagodaProgressionCompositeStateResolver" then break end
-			pcall(function()
-				local nm = safeName(res.InnerVariableName)
-				if nm ~= "" then innerName = nm end
-				res = res.InnerVariableResolver
-			end)
+			local nm = safeName(safe_field(res, "InnerVariableName"))
+			if nm ~= "" then innerName = nm end
+			res = safe_field(res, "InnerVariableResolver")
 			if not is_valid(res) then return end
 			resCls = safeClassName(res)
 		end
 
 		if resCls == "PagodaProgressionCounterStateResolver" then
-			local asTs = false
-			pcall(function() asTs = (res.bAsTimespan == true) end)
+			local asTs = (safe_field(res, "bAsTimespan") == true)
 			if asTs then
-				local ticks = 0
-				pcall(function() ticks = tonumber(res.Timespan.Ticks) or 0 end)
+				local ts = safe_field(res, "Timespan")
+				local ticks = (ts ~= nil and is_indexable(ts)) and (tonumber(safe_field(ts, "Ticks")) or 0) or 0
 				if ticks > 0 then
 					local tag = tags[1]
-					local curMs = ctx.playthroughVals[tag] or 0
 					if ticks >= 600000000 then
-						local targetM = math.max(1, math.floor(ticks / 600000000))
-						local curM = math.floor(curMs / 60000)
-						out[#out + 1] = {
-							label = humanizeTag(tag),
-							cur = curM, target = targetM, unit = "m",
-							met = (curM >= targetM),
+						specs[#specs + 1] = {
+							kind = "timespan", tag = tag, label = humanizeTag(tag),
+							target = math.max(1, math.floor(ticks / 600000000)),
+							unit = "m", divisor = 60000,
 						}
 					else
-						local targetS = math.max(1, math.floor(ticks / 10000000))
-						local curS = math.floor(curMs / 1000)
-						out[#out + 1] = {
-							label = humanizeTag(tag),
-							cur = curS, target = targetS, unit = "s",
-							met = (curS >= targetS),
+						specs[#specs + 1] = {
+							kind = "timespan", tag = tag, label = humanizeTag(tag),
+							target = math.max(1, math.floor(ticks / 10000000)),
+							unit = "s", divisor = 1000,
 						}
 					end
 				end
 			else
-				local target = 0
-				pcall(function() target = tonumber(res.Counter) or 0 end)
+				local target = tonumber(safe_field(res, "Counter")) or 0
 				if target > 0 then
 					local tag = tags[1]
 					local normInner = innerName:gsub("%s+", "")
-					local cur = 0
-					if startsWith(tag, "Progression.AbilityCounter.") then
-						local ac = ctx.abilityCounters[tag]
-						local k = (normInner ~= "" and ac and ac[normInner] ~= nil) and normInner or "ActivationCounter"
-						cur = (ac and ac[k]) or 0
-					else
-						cur = ctx.playthroughVals[tag] or 0
-					end
-					out[#out + 1] = {
+					specs[#specs + 1] = {
+						kind = startsWith(tag, "Progression.AbilityCounter.") and "ability" or "counter",
+						tag = tag, normInner = normInner,
 						label = formatInnerName(normInner, humanizeTag(tag)),
-						cur = cur, target = target,
-						met = (cur >= target),
-						tag = tag,
-						normInner = normInner,
+						target = target,
 					}
 				end
 			end
 		elseif resCls == "PagodaProgressionCollectionNumReachedResolver" then
-			local target = 0
-			pcall(function() target = tonumber(res.NumReached) or 0 end)
+			local target = tonumber(safe_field(res, "NumReached")) or 0
 			if target > 0 then
 				local tag = tags[1]
-				local col = ctx.collections[tag]
-				local cur = (col and col.reached) or 0
-				out[#out + 1] = {
-					label = humanizeTag(tag),
-					cur = cur, target = target,
-					met = (cur >= target),
+				specs[#specs + 1] = {
+					kind = "col_num", tag = tag, label = humanizeTag(tag), target = target,
 				}
 			end
 		elseif resCls == "PagodaProgressionCollectionPercentageResolver" then
-			local pct = 0
-			pcall(function() pct = tonumber(res.Percentage) or 0 end)
+			local pct = tonumber(safe_field(res, "Percentage")) or 0
 			if pct > 0 then
-				local frac = (pct > 1.001) and (pct / 100.0) or pct
 				local tag = tags[1]
-				local col = ctx.collections[tag]
-				if col and col.total > 0 then
-					local target = math.max(1, math.ceil(col.total * frac))
-					out[#out + 1] = {
-						label = humanizeTag(tag),
-						cur = col.reached, target = target,
-						met = (col.reached >= target),
-					}
-				else
-					local target = math.floor(frac * 100 + 0.5)
-					out[#out + 1] = {
-						label = humanizeTag(tag),
-						cur = 0, target = target, unit = "%",
-						met = false,
-					}
-				end
+				specs[#specs + 1] = {
+					kind = "col_pct", tag = tag, label = humanizeTag(tag),
+					frac = (pct > 1.001) and (pct / 100.0) or pct,
+				}
 			end
 		elseif #tags > 1 then
-			local metCount = 0
-			for i = 1, #tags do
-				if isTagSetEntryComplete(tags[i], ctx) then
-					metCount = metCount + 1
-				end
-			end
-			out[#out + 1] = {
+			specs[#specs + 1] = {
+				kind = "tag_set", tags = tags,
 				label = humanizeTag(tags[1]) .. " set",
-				cur = metCount, target = #tags,
-				met = (metCount >= #tags),
+				target = #tags,
 			}
 		elseif #tags == 1 then
 			local tag = tags[1]
 			if not tag:find("%.Dialogue%.") then
-				local met = isTagSetEntryComplete(tag, ctx)
 				local lbl
 				if startsWith(tag, "Progression.SongCompletion.") then
 					lbl = "Clear " .. humanizeWord(tag:sub(28))
@@ -520,11 +537,8 @@ local function walkCondition(cond, ctx, out, depth)
 					lbl = humanizeTag(tag)
 				end
 				if lbl and lbl ~= "" then
-					out[#out + 1] = {
-						label = lbl,
-						cur = met and 1 or 0, target = 1,
-						met = met,
-						isHint = true,
+					specs[#specs + 1] = {
+						kind = "hint", tag = tag, label = lbl, target = 1, isHint = true,
 					}
 				end
 			end
@@ -533,47 +547,116 @@ local function walkCondition(cond, ctx, out, depth)
 	end
 
 	-- Composite node (_AND, _OR, PagodaProgressionCondition_Composite): recurse into InnerConditions
-	local inner = nil
-	pcall(function() inner = cond.InnerConditions end)
+	local inner = safe_field(cond, "InnerConditions")
 	if inner and is_indexable(inner) then
-		pcall(function()
-			inner:ForEach(function(_, elem)
-				local child = unwrap(elem)
-				if is_valid(child) then
-					walkCondition(child, ctx, out, depth + 1)
-				end
-			end)
-		end)
+		local children = runForEachCollect(inner, call_foreach_unwrapped)
+		for i = 1, #children do
+			local child = children[i]
+			if is_valid(child) then
+				walkConditionParse(child, specs, depth + 1)
+			end
+		end
 	end
 end
 
-local function extractDefRequirements(defObj, wantedState, ctx)
-	local reqs = {}
+local function parseDefRequirements(defObj, wantedState)
+	local specs = {}
 	local hasTargetDef = false
-	if not is_valid(defObj) then return reqs, false end
-	local defs = nil
-	pcall(function() defs = defObj.StateDefs end)
-	if not defs or not is_indexable(defs) then return reqs, false end
+	if not is_valid(defObj) then return specs, false end
+	local defs = safe_field(defObj, "StateDefs")
+	if not defs or not is_indexable(defs) then return specs, false end
 
-	pcall(function()
-		defs:ForEach(function(_, elem)
-			local sd = unwrap(elem)
-			if not is_valid(sd) then return end
-			local st = nil
-			pcall(function() st = sd.State end)
-			if type(st) ~= "number" then
-				pcall(function() st = sd:GetTargetState() end)
-			end
-			if st ~= wantedState then return end
+	local entries = runForEachCollect(defs, call_foreach_statedef)
+	for i = 1, #entries do
+		local sd = entries[i]
+		if sd.state == wantedState then
 			hasTargetDef = true
-			local cond = nil
-			pcall(function() cond = sd.AutoSetTrigger.Condition end)
-			if is_valid(cond) then
-				walkCondition(cond, ctx, reqs, 0)
+			if sd.cond then
+				walkConditionParse(sd.cond, specs, 0)
 			end
-		end)
-	end)
-	return reqs, hasTargetDef
+		end
+	end
+	return specs, hasTargetDef
+end
+
+local function getCachedDefSpecs(cacheKey, defObj, wantedState)
+	local cached = M._defCache[cacheKey]
+	if cached then return cached end
+	if not is_valid(defObj) then return nil end
+	local specs, hasTargetDef = parseDefRequirements(defObj, wantedState)
+	local entry = { specs = specs, hasTargetDef = hasTargetDef }
+	M._defCache[cacheKey] = entry
+	return entry
+end
+
+local function evalDefSpecs(specs, ctx)
+	local out = {}
+	for i = 1, #specs do
+		local s = specs[i]
+		local kind = s.kind
+		if kind == "timespan" then
+			local cur = math.floor((ctx.playthroughVals[s.tag] or 0) / s.divisor)
+			out[#out + 1] = {
+				label = s.label, cur = cur, target = s.target, unit = s.unit,
+				met = (cur >= s.target),
+			}
+		elseif kind == "ability" then
+			local ac = ctx.abilityCounters[s.tag]
+			local k = (s.normInner ~= "" and ac and ac[s.normInner] ~= nil) and s.normInner or "ActivationCounter"
+			local cur = (ac and ac[k]) or 0
+			out[#out + 1] = {
+				label = s.label, cur = cur, target = s.target,
+				met = (cur >= s.target), tag = s.tag, normInner = s.normInner,
+			}
+		elseif kind == "counter" then
+			local cur = ctx.playthroughVals[s.tag] or 0
+			out[#out + 1] = {
+				label = s.label, cur = cur, target = s.target,
+				met = (cur >= s.target), tag = s.tag, normInner = s.normInner,
+			}
+		elseif kind == "col_num" then
+			local col = ctx.collections[s.tag]
+			local cur = (col and col.reached) or 0
+			out[#out + 1] = {
+				label = s.label, cur = cur, target = s.target,
+				met = (cur >= s.target),
+			}
+		elseif kind == "col_pct" then
+			local col = ctx.collections[s.tag]
+			if col and col.total > 0 then
+				local target = math.max(1, math.ceil(col.total * s.frac))
+				out[#out + 1] = {
+					label = s.label, cur = col.reached, target = target,
+					met = (col.reached >= target),
+				}
+			else
+				local target = math.floor(s.frac * 100 + 0.5)
+				out[#out + 1] = {
+					label = s.label, cur = 0, target = target, unit = "%",
+					met = false,
+				}
+			end
+		elseif kind == "tag_set" then
+			local metCount = 0
+			local tags = s.tags
+			for j = 1, #tags do
+				if isTagSetEntryComplete(tags[j], ctx) then
+					metCount = metCount + 1
+				end
+			end
+			out[#out + 1] = {
+				label = s.label, cur = metCount, target = s.target,
+				met = (metCount >= s.target),
+			}
+		elseif kind == "hint" then
+			local met = isTagSetEntryComplete(s.tag, ctx)
+			out[#out + 1] = {
+				label = s.label, cur = met and 1 or 0, target = 1,
+				met = met, isHint = true,
+			}
+		end
+	end
+	return out
 end
 
 local function pickPrimaryReq(reqs)
@@ -603,9 +686,9 @@ local function matchScopeSongKey(ctxName, builtinKeySet, builtinSongs)
 	return ctxName:match("^PagodaPT_M_%d+_(.+)$")
 end
 
-local function getAchAssets()
-	if M._achAssets and #M._achAssets > 0 and is_valid(M._achAssets[1]) then
-		return M._achAssets
+local function getAchCatalog()
+	if M._achCatalog then
+		return M._achCatalog
 	end
 	perf.Count("findAllOf", 1)
 	local raw = FindAllOf("PagodaAchievementDataAsset")
@@ -614,13 +697,24 @@ local function getAchAssets()
 	for i = 1, #raw do
 		local a = raw[i]
 		if is_valid(a) then
-			local okF, full = pcall(call_get_fullname, a)
-			if okF and type(full) == "string" and not full:find("Default__", 1, true) then
-				out[#out + 1] = a
+			local full = safe_call1(call_get_fullname, a)
+			if type(full) == "string" and not full:find("Default__", 1, true) then
+				local tag = safeTagName(safe_field(a, "VariableTag"))
+				if tag ~= "" then
+					local track = (safe_field(a, "bTrackProgress") == true)
+					if track then
+						getCachedDefSpecs("ach:" .. tag, safe_field(a, "Definition"), 1)
+					end
+					out[#out + 1] = {
+						tag = tag,
+						name = humanizeTag(tag),
+						track = track,
+					}
+				end
 			end
 		end
 	end
-	if #out > 0 then M._achAssets = out end
+	if #out > 0 then M._achCatalog = out end
 	return out
 end
 
@@ -753,6 +847,54 @@ local function resetWatchers()
 	M._milestoneWatchers = {}
 end
 
+local function clearScopeCaches()
+	M._snapCache  = nil
+	M._discovery  = nil
+	M._defCache   = {}
+	M._achCatalog = nil
+end
+
+local function invalidateAllCaches()
+	clearScopeCaches()
+	resetWatchers()
+end
+
+local function checkWatchedScopeValid()
+	if not M._watchedScopeObj then return false end
+	if not is_valid(M._watchedScopeObj) then
+		invalidateAllCaches()
+		return false
+	end
+	local addr = get_addr(M._watchedScopeObj)
+	if not addr or addr ~= M._watchedScopeAddr then
+		invalidateAllCaches()
+		return false
+	end
+	return true
+end
+
+function M.InvalidateCache()
+	clearScopeCaches()
+	if M._watchedScopeObj ~= nil then
+		checkWatchedScopeValid()
+	end
+end
+
+function M.IsDiscoveryActive()
+	return M._discovery ~= nil
+end
+
+function M.NeedsRefresh()
+	if not M._watchersReady then return true end
+	if not checkWatchedScopeValid() then return true end
+	if not M._snapCache then return true end
+	if not is_valid(M._snapCache.scopeObj) or get_addr(M._snapCache.scopeObj) ~= M._snapCache.scopeAddr then
+		clearScopeCaches()
+		return true
+	end
+	return false
+end
+
 local function advanceMilestoneIdx(milestones, cur)
 	local idx = 1
 	while idx <= #milestones and cur >= milestones[idx] do
@@ -773,8 +915,14 @@ local function highestProgressTier(cur, target)
 	return hit
 end
 
-local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
-	-- 1. Scopes: resolve ScopeTag + ContextId + SongKey by scope pointer address
+local function scopeOfVar(v, scopesByAddr)
+	local sc = safe_call1(call_get_scope, v)
+	if not sc then return nil end
+	local addr = get_addr(sc)
+	return addr and scopesByAddr[addr] or nil
+end
+
+local function scanScopes(builtinSongs, builtinKeySet)
 	local scopesByAddr = {}
 	local playthroughScopeObj, playthroughScopeAddr = nil, nil
 	perf.Count("findAllOf", 1)
@@ -784,9 +932,8 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 			local sc = scopes[i]
 			local addr = get_addr(sc)
 			if addr then
-				local sTag, ctx = "", ""
-				pcall(function() sTag = safeTagName(sc.ScopeTag) end)
-				pcall(function() ctx = safeName(sc.ContextId) end)
+				local sTag = safeTagName(safe_field(sc, "ScopeTag"))
+				local ctx  = safeName(safe_field(sc, "ContextId"))
 				local sk = nil
 				if sTag == INF_DISCO_SCOPE_TAG then
 					sk = matchScopeSongKey(ctx, builtinKeySet, builtinSongs)
@@ -798,212 +945,113 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 			end
 		end
 	end
+	return scopesByAddr, playthroughScopeObj, playthroughScopeAddr
+end
 
-	if requirePlaythrough and not playthroughScopeObj then
-		return nil
-	end
-
-	-- Helper to look up owning scope info of a variable without allocating in outer scope
-	local function scopeOfVar(v)
-		local okS, sc = pcall(call_get_scope, v)
-		if not okS then return nil end
-		local addr = get_addr(sc)
-		return addr and scopesByAddr[addr] or nil
-	end
-
-	-- 2. Ability counters in Playthrough scope (values + backing Counter UObject refs)
-	local abilityCounters = {}
-	local abilityObjs = {}
+local function scanAbilityCounters(scopesByAddr)
+	local entries = {}
 	perf.Count("findAllOf", 1)
 	local acs = FindAllOf("PagodaProgressionAbilityCounter")
-	if acs then
-		for i = 1, #acs do
-			local ac = acs[i]
-			if is_valid(ac) then
-				local scInfo = scopeOfVar(ac)
-				if scInfo and scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
-					local tag = ""
-					pcall(function() tag = safeTagName(ac.Tag) end)
-					if tag ~= "" then
-						local entry, objs = {}, {}
-						pcall(function()
-							if is_valid(ac.ActivationCounter) then
-								entry.ActivationCounter = tonumber(ac.ActivationCounter.CurrentState) or 0
-								objs.ActivationCounter = ac.ActivationCounter
-							end
-						end)
-						pcall(function()
-							if is_valid(ac.PerfectActivationCounter) then
-								entry.PerfectActivationCounter = tonumber(ac.PerfectActivationCounter.CurrentState) or 0
-								objs.PerfectActivationCounter = ac.PerfectActivationCounter
-							end
-						end)
-						pcall(function()
-							if is_valid(ac.FailedCounter) then
-								entry.FailedCounter = tonumber(ac.FailedCounter.CurrentState) or 0
-								objs.FailedCounter = ac.FailedCounter
-							end
-						end)
-						abilityCounters[tag] = entry
-						abilityObjs[tag] = objs
-					end
+	if not acs then return entries end
+	for i = 1, #acs do
+		local ac = acs[i]
+		if is_valid(ac) then
+			local scInfo = scopeOfVar(ac, scopesByAddr)
+			if scInfo and scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
+				local tag = safeTagName(safe_field(ac, "Tag"))
+				if tag ~= "" then
+					local actObj  = safe_field(ac, "ActivationCounter")
+					local perfObj = safe_field(ac, "PerfectActivationCounter")
+					local failObj = safe_field(ac, "FailedCounter")
+					entries[#entries + 1] = {
+						tag     = tag,
+						actObj  = is_valid(actObj)  and actObj  or nil,
+						perfObj = is_valid(perfObj) and perfObj or nil,
+						failObj = is_valid(failObj) and failObj or nil,
+					}
 				end
 			end
 		end
 	end
+	return entries
+end
 
-	-- 3. Song completions in Playthrough scope
-	local songCompByTag = {}
+local function scanPlaythroughTaggedObjects(className, scopesByAddr)
+	local entries = {}
 	perf.Count("findAllOf", 1)
-	local scs = FindAllOf("PagodaProgressionSongCompletion")
-	if scs then
-		for i = 1, #scs do
-			local sObj = scs[i]
-			if is_valid(sObj) then
-				local scInfo = scopeOfVar(sObj)
-				if scInfo and scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
-					local tag = ""
-					pcall(function() tag = safeTagName(sObj.Tag) end)
-					if tag ~= "" then
-						local okD, done = pcall(call_song_done, sObj)
-						local okC, cnt = pcall(call_song_count, sObj)
-						local okSt, stars = pcall(call_song_stars, sObj)
-						songCompByTag[tag] = {
-							done   = (okD and done == true),
-							clears = (okC and tonumber(cnt)) or 0,
-							stars  = (okSt and tonumber(stars)) or 0,
-						}
-					end
+	local objs = FindAllOf(className)
+	if not objs then return entries end
+	for i = 1, #objs do
+		local obj = objs[i]
+		if is_valid(obj) then
+			local scInfo = scopeOfVar(obj, scopesByAddr)
+			if scInfo and scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
+				local tag = safeTagName(safe_field(obj, "Tag"))
+				if tag ~= "" then
+					entries[#entries + 1] = { tag = tag, obj = obj }
 				end
 			end
 		end
 	end
+	return entries
+end
 
-	-- 4. Collections in Playthrough scope
-	local collections = {}
-	perf.Count("findAllOf", 1)
-	local cols = FindAllOf("PagodaProgressionCollection")
-	if cols then
-		for i = 1, #cols do
-			local cObj = cols[i]
-			if is_valid(cObj) then
-				local scInfo = scopeOfVar(cObj)
-				if scInfo and scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
-					local tag = ""
-					pcall(function() tag = safeTagName(cObj.Tag) end)
-					if tag ~= "" then
-						local okR, r = pcall(call_col_reached, cObj)
-						local okT, t = pcall(call_col_total, cObj)
-						collections[tag] = {
-							reached = (okR and tonumber(r)) or 0,
-							total   = (okT and tonumber(t)) or 0,
-						}
-					end
-				end
-			end
-		end
-	end
-
-	-- 5. All scalar progression values (per-song Infinite Disco + Playthrough states/counters)
-	local songClears = {}
-	local playthroughVals = {}
-	local valObjs = {}
-	local jukeboxStates = {}
-	local achStates = {}
-	local achObjs = {}
-	local visibleLockedItems = {}
-	local watchedPurchasables = {}
-	local counts = {
-		achievements = { unlocked = 0, total = 0 },
-		cosmetics    = { locked = 0, buyable = 0, owned = 0, total = 0 },
-		memorabilia  = { locked = 0, buyable = 0, owned = 0, total = 0 },
-		upgrades     = { locked = 0, buyable = 0, owned = 0, total = 0 },
-		challenges   = { locked = 0, buyable = 0, owned = 0, total = 0 },
-	}
-	local STATE_CATEGORIES = {
-		{ pfx = "Progression.PlayerCosmetics.", cls = "PagodaProgressionCosmeticItem",       cat = "Cosmetic",    bucket = counts.cosmetics,   targetState = 3 },
-		{ pfx = "Progression.Memorabilia.",     cls = "PagodaProgressionMemorabilia",        cat = "Memorabilia", bucket = counts.memorabilia, targetState = 3 },
-		{ pfx = "Progression.PlayerUpgrades.",  cls = "PagodaProgressionPlayerUpgradeItem", cat = "Upgrade",     bucket = counts.upgrades,    targetState = 3 },
-		{ pfx = "Progression.Challenge.",       cls = "PagodaProgressionChallenge",           cat = "Challenge",   bucket = counts.challenges,  targetState = 3 },
-	}
-
+local function scanProgressionValues(scopesByAddr)
+	local songClearEntries = {}
+	local playthroughValEntries = {}
 	perf.Count("findAllOf", 1)
 	local vals = FindAllOf("PagodaProgressionValue")
-	if vals then
-		for i = 1, #vals do
-			local v = vals[i]
-			if is_valid(v) then
-				local scInfo = scopeOfVar(v)
-				if scInfo then
-					local tag, cur = "", nil
-					pcall(function() tag = safeTagName(v.Tag) end)
-					pcall(function() cur = v.CurrentState end)
-					if tag ~= "" and type(cur) == "number" then
-						if scInfo.tag == INF_DISCO_SCOPE_TAG and scInfo.songKey then
-							local rec = songClears[scInfo.songKey]
-							if not rec then
-								rec = { clears = 0, stars = 0 }
-								songClears[scInfo.songKey] = rec
+	if not vals then return songClearEntries, playthroughValEntries end
+
+	for i = 1, #vals do
+		local v = vals[i]
+		if is_valid(v) then
+			local scInfo = scopeOfVar(v, scopesByAddr)
+			if scInfo then
+				local tag = safeTagName(safe_field(v, "Tag"))
+				local cur = safe_field(v, "CurrentState")
+				if tag ~= "" and type(cur) == "number" then
+					if scInfo.tag == INF_DISCO_SCOPE_TAG and scInfo.songKey then
+						if tag == "Progression.Counter.Song.SuccessCount" then
+							songClearEntries[#songClearEntries + 1] = { songKey = scInfo.songKey, field = "clears", obj = v }
+						elseif tag == "Progression.Counter.Song.HighestStarRating" then
+							songClearEntries[#songClearEntries + 1] = { songKey = scInfo.songKey, field = "stars", obj = v }
+						end
+					elseif scInfo.tag == PLAYTHROUGH_SCOPE_TAG and not startsWith(tag, "Progression.AbilityCounter.") then
+						-- Enforce exact UClass for state-bearing prefixes so inner composite
+						-- counters sharing the same tag (e.g. Challenge stats) never collide.
+						if startsWith(tag, "Progression.JukeBoxSong.") then
+							if safeClassName(v) == "PagodaProgressionJukeBoxSong" then
+								playthroughValEntries[#playthroughValEntries + 1] = { tag = tag, obj = v, kind = "jukebox" }
 							end
-							if tag == "Progression.Counter.Song.SuccessCount" and cur > rec.clears then
-								rec.clears = cur
-							elseif tag == "Progression.Counter.Song.HighestStarRating" and cur > rec.stars then
-								rec.stars = cur
+						elseif startsWith(tag, "Progression.Unlockable.Achievement.") then
+							if safeClassName(v) == "PagodaProgressionUnlockable" then
+								playthroughValEntries[#playthroughValEntries + 1] = { tag = tag, obj = v, kind = "ach" }
 							end
-						elseif scInfo.tag == PLAYTHROUGH_SCOPE_TAG then
-							if not startsWith(tag, "Progression.AbilityCounter.") then
-								-- Enforce exact UClass for state-bearing prefixes so inner composite
-								-- counters sharing the same tag (e.g. Challenge stats) never collide.
-								local matchedCat = nil
-								local isStatePrefix = false
-								if startsWith(tag, "Progression.JukeBoxSong.") then
+						else
+							local matchedIdx = nil
+							local isStatePrefix = false
+							for ci = 1, #STATE_CATEGORIES do
+								local row = STATE_CATEGORIES[ci]
+								if startsWith(tag, row.pfx) then
 									isStatePrefix = true
-									if safeClassName(v) == "PagodaProgressionJukeBoxSong" then
-										playthroughVals[tag] = cur
-										valObjs[tag] = v
-										jukeboxStates[tag] = cur
+									if safeClassName(v) == row.cls then
+										matchedIdx = ci
 									end
-								elseif startsWith(tag, "Progression.Unlockable.Achievement.") then
-									isStatePrefix = true
-									if safeClassName(v) == "PagodaProgressionUnlockable" then
-										playthroughVals[tag] = cur
-										valObjs[tag] = v
-										achStates[tag] = cur
-										achObjs[tag] = v
-									end
-								else
-									for ci = 1, #STATE_CATEGORIES do
-										local row = STATE_CATEGORIES[ci]
-										if startsWith(tag, row.pfx) then
-											isStatePrefix = true
-											if safeClassName(v) == row.cls then
-												matchedCat = row
-											end
-											break
-										end
-									end
-									if matchedCat then
-										playthroughVals[tag] = cur
-										valObjs[tag] = v
-										matchedCat.bucket.total = matchedCat.bucket.total + 1
-										tallyState(matchedCat.bucket, cur)
-										if cur == 2 then
-											visibleLockedItems[#visibleLockedItems + 1] = {
-												category = matchedCat.cat, tag = tag, val = v, targetState = matchedCat.targetState,
-											}
-										end
-										if cur <= 2 and not tag:lower():find("%.test") then
-											watchedPurchasables[#watchedPurchasables + 1] = {
-												obj = v, tag = tag, kind = "unlock",
-												category = matchedCat.cat, name = humanizeTag(tag),
-												targetState = matchedCat.targetState, prev = cur, done = false,
-											}
-										end
-									elseif not isStatePrefix then
-										playthroughVals[tag] = cur
-										valObjs[tag] = v
-									end
+									break
 								end
+							end
+							if matchedIdx then
+								playthroughValEntries[#playthroughValEntries + 1] = {
+									tag       = tag,
+									obj       = v,
+									kind      = "state",
+									catIdx    = matchedIdx,
+									humanName = humanizeTag(tag),
+									isTest    = (tag:lower():find("%.test") ~= nil),
+								}
+							elseif not isStatePrefix then
+								playthroughValEntries[#playthroughValEntries + 1] = { tag = tag, obj = v, kind = "plain" }
 							end
 						end
 					end
@@ -1011,8 +1059,144 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 			end
 		end
 	end
+	return songClearEntries, playthroughValEntries
+end
 
-	-- 6. Achievements (count all; reveal ONLY locked ones with bTrackProgress == true)
+local function readAbilityField(obj, entry, objs, fieldName)
+	if obj == nil then return true end
+	if not is_valid(obj) then return false end
+	local ok, val = pcall(call_get_current_state, obj)
+	entry[fieldName] = (ok and tonumber(val)) or 0
+	if objs then objs[fieldName] = obj end
+	return true
+end
+
+local function evaluateFromCache(snapCache, achCatalog, buildWatchers, allowNoScope)
+	if not snapCache then return nil end
+	if snapCache.scopeObj ~= nil then
+		if not is_valid(snapCache.scopeObj) then return nil end
+		local sAddr = get_addr(snapCache.scopeObj)
+		if not sAddr or sAddr ~= snapCache.scopeAddr then return nil end
+		if M._watchedScopeAddr ~= nil and sAddr ~= M._watchedScopeAddr then
+			invalidateAllCaches()
+			return nil
+		end
+	elseif not allowNoScope then
+		return nil
+	end
+
+	-- 1. Ability counters in Playthrough scope
+	local abilityCounters = {}
+	local abilityObjs = buildWatchers and {} or nil
+	for i = 1, #snapCache.abilityEntries do
+		local e = snapCache.abilityEntries[i]
+		local entry = {}
+		local objs = buildWatchers and {} or nil
+		if not readAbilityField(e.actObj, entry, objs, "ActivationCounter") then return nil end
+		if not readAbilityField(e.perfObj, entry, objs, "PerfectActivationCounter") then return nil end
+		if not readAbilityField(e.failObj, entry, objs, "FailedCounter") then return nil end
+		abilityCounters[e.tag] = entry
+		if abilityObjs then abilityObjs[e.tag] = objs end
+	end
+
+	-- 2. Song completions in Playthrough scope
+	local songCompByTag = {}
+	for i = 1, #snapCache.songCompEntries do
+		local e = snapCache.songCompEntries[i]
+		if not is_valid(e.obj) then return nil end
+		local okD, done = pcall(call_song_done, e.obj)
+		local okC, cnt = pcall(call_song_count, e.obj)
+		local okSt, stars = pcall(call_song_stars, e.obj)
+		songCompByTag[e.tag] = {
+			done   = (okD and done == true),
+			clears = (okC and tonumber(cnt)) or 0,
+			stars  = (okSt and tonumber(stars)) or 0,
+		}
+	end
+
+	-- 3. Collections in Playthrough scope
+	local collections = {}
+	for i = 1, #snapCache.collectionEntries do
+		local e = snapCache.collectionEntries[i]
+		if not is_valid(e.obj) then return nil end
+		local okR, r = pcall(call_col_reached, e.obj)
+		local okT, t = pcall(call_col_total, e.obj)
+		collections[e.tag] = {
+			reached = (okR and tonumber(r)) or 0,
+			total   = (okT and tonumber(t)) or 0,
+		}
+	end
+
+	-- 4. Scalar progression values (Infinite Disco song clears + Playthrough states/counters)
+	local songClears = {}
+	for i = 1, #snapCache.songClearEntries do
+		local e = snapCache.songClearEntries[i]
+		if not is_valid(e.obj) then return nil end
+		local ok, cur = pcall(call_get_current_state, e.obj)
+		if ok and type(cur) == "number" then
+			local rec = songClears[e.songKey]
+			if not rec then
+				rec = { clears = 0, stars = 0 }
+				songClears[e.songKey] = rec
+			end
+			if e.field == "clears" and cur > rec.clears then
+				rec.clears = cur
+			elseif e.field == "stars" and cur > rec.stars then
+				rec.stars = cur
+			end
+		end
+	end
+
+	local playthroughVals = {}
+	local valObjs = buildWatchers and {} or nil
+	local jukeboxStates = {}
+	local achStates = {}
+	local achObjs = buildWatchers and {} or nil
+	local visibleLockedItems = {}
+	local watchedPurchasables = buildWatchers and {} or nil
+	local counts = {
+		achievements = { unlocked = 0, total = 0 },
+		cosmetics    = { locked = 0, buyable = 0, owned = 0, total = 0 },
+		memorabilia  = { locked = 0, buyable = 0, owned = 0, total = 0 },
+		upgrades     = { locked = 0, buyable = 0, owned = 0, total = 0 },
+		challenges   = { locked = 0, buyable = 0, owned = 0, total = 0 },
+	}
+
+	for i = 1, #snapCache.playthroughValEntries do
+		local e = snapCache.playthroughValEntries[i]
+		if not is_valid(e.obj) then return nil end
+		local ok, cur = pcall(call_get_current_state, e.obj)
+		if ok and type(cur) == "number" then
+			local tag = e.tag
+			playthroughVals[tag] = cur
+			if valObjs then valObjs[tag] = e.obj end
+			if e.kind == "jukebox" then
+				jukeboxStates[tag] = cur
+			elseif e.kind == "ach" then
+				achStates[tag] = cur
+				if achObjs then achObjs[tag] = e.obj end
+			elseif e.kind == "state" then
+				local row = STATE_CATEGORIES[e.catIdx]
+				local bucket = counts[row.bucketKey]
+				bucket.total = bucket.total + 1
+				tallyState(bucket, cur)
+				if cur == 2 then
+					visibleLockedItems[#visibleLockedItems + 1] = {
+						category = row.cat, tag = tag, name = e.humanName, val = e.obj, targetState = row.targetState,
+					}
+				end
+				if watchedPurchasables and cur <= 2 and not e.isTest then
+					watchedPurchasables[#watchedPurchasables + 1] = {
+						obj = e.obj, tag = tag, kind = "unlock",
+						category = row.cat, name = e.humanName,
+						targetState = row.targetState, prev = cur, done = false,
+					}
+				end
+			end
+		end
+	end
+
+	-- 5. Achievements & visible locked item requirements via cached immutable Definition specs
 	local evalCtx = {
 		playthroughVals = playthroughVals,
 		abilityCounters = abilityCounters,
@@ -1020,56 +1204,50 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 		songCompByTag   = songCompByTag,
 	}
 	local visibleUnlocks = {}
-	local watchedAchs = {}
-	local achAssets = getAchAssets()
-	for i = 1, #achAssets do
-		local a = achAssets[i]
-		local tag, track = "", false
-		pcall(function() tag = safeTagName(a.VariableTag) end)
-		pcall(function() track = (a.bTrackProgress == true) end)
-		if tag ~= "" then
-			counts.achievements.total = counts.achievements.total + 1
-			local curState = achStates[tag] or 0
-			local unlocked = (curState >= 1)
-			if unlocked then
-				counts.achievements.unlocked = counts.achievements.unlocked + 1
-			else
-				if is_valid(achObjs[tag]) then
-					watchedAchs[#watchedAchs + 1] = {
-						obj = achObjs[tag], tag = tag, kind = "achievement",
-						category = "Achievement", name = humanizeTag(tag),
-						targetState = 1, prev = curState, done = false,
-					}
-				end
-				if track then
-					local defObj = nil
-					pcall(function() defObj = a.Definition end)
-					local reqs = extractDefRequirements(defObj, 1, evalCtx)
-					visibleUnlocks[#visibleUnlocks + 1] = {
-						category = "Achievement",
-						tag = tag,
-						name = humanizeTag(tag),
-						primary = pickPrimaryReq(reqs),
-						ratio = 0,
-					}
-				end
+	local watchedAchs = buildWatchers and {} or nil
+	for i = 1, #achCatalog do
+		local a = achCatalog[i]
+		counts.achievements.total = counts.achievements.total + 1
+		local curState = achStates[a.tag] or 0
+		if curState >= 1 then
+			counts.achievements.unlocked = counts.achievements.unlocked + 1
+		else
+			if watchedAchs and is_valid(achObjs[a.tag]) then
+				watchedAchs[#watchedAchs + 1] = {
+					obj = achObjs[a.tag], tag = a.tag, kind = "achievement",
+					category = "Achievement", name = a.name,
+					targetState = 1, prev = curState, done = false,
+				}
+			end
+			if a.track then
+				local defEntry = M._defCache["ach:" .. a.tag]
+				local reqs = defEntry and evalDefSpecs(defEntry.specs, evalCtx) or {}
+				visibleUnlocks[#visibleUnlocks + 1] = {
+					category = "Achievement",
+					tag = a.tag,
+					name = a.name,
+					primary = pickPrimaryReq(reqs),
+					ratio = 0,
+				}
 			end
 		end
 	end
 
-	-- Evaluate visible Locked (state == 2) purchasables/challenges (skip items with no StateDef trigger)
 	for i = 1, #visibleLockedItems do
 		local it = visibleLockedItems[i]
-		local defObj = nil
-		pcall(function() defObj = it.val.Definition end)
-		local reqs, hasTargetDef = extractDefRequirements(defObj, it.targetState, evalCtx)
-		if hasTargetDef then
+		local defKey = "item:" .. it.tag .. ":" .. tostring(it.targetState)
+		local defEntry = M._defCache[defKey]
+		if not defEntry then
+			defEntry = getCachedDefSpecs(defKey, safe_field(it.val, "Definition"), it.targetState)
+		end
+		if defEntry and defEntry.hasTargetDef then
+			local reqs = evalDefSpecs(defEntry.specs, evalCtx)
 			local prim = pickPrimaryReq(reqs)
 			local ratio = (prim and prim.target > 0) and math.min(1, (prim.cur or 0) / prim.target) or -1
 			visibleUnlocks[#visibleUnlocks + 1] = {
 				category = it.category,
 				tag = it.tag,
-				name = humanizeTag(it.tag),
+				name = it.name,
 				primary = prim,
 				ratio = ratio,
 			}
@@ -1077,8 +1255,8 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 	end
 
 	return {
-		playthroughScopeObj  = playthroughScopeObj,
-		playthroughScopeAddr = playthroughScopeAddr,
+		playthroughScopeObj  = snapCache.scopeObj,
+		playthroughScopeAddr = snapCache.scopeAddr,
 		abilityCounters      = abilityCounters,
 		abilityObjs          = abilityObjs,
 		songCompByTag        = songCompByTag,
@@ -1092,6 +1270,38 @@ local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough)
 		watchedPurchasables  = watchedPurchasables,
 		counts               = counts,
 	}
+end
+
+local function collectLiveData(builtinSongs, builtinKeySet, requirePlaythrough, buildWatchers)
+	local scopesByAddr, scopeObj, scopeAddr = scanScopes(builtinSongs, builtinKeySet)
+	if requirePlaythrough and not scopeObj then
+		return nil
+	end
+	if M._watchedScopeAddr ~= nil and scopeAddr ~= nil and scopeAddr ~= M._watchedScopeAddr then
+		invalidateAllCaches()
+	end
+
+	local abilityEntries = scanAbilityCounters(scopesByAddr)
+	local songCompEntries = scanPlaythroughTaggedObjects("PagodaProgressionSongCompletion", scopesByAddr)
+	local collectionEntries = scanPlaythroughTaggedObjects("PagodaProgressionCollection", scopesByAddr)
+	local songClearEntries, playthroughValEntries = scanProgressionValues(scopesByAddr)
+	local achCatalog = getAchCatalog()
+
+	local snapCache = {
+		scopeObj              = scopeObj,
+		scopeAddr             = scopeAddr,
+		abilityEntries        = abilityEntries,
+		songCompEntries       = songCompEntries,
+		collectionEntries     = collectionEntries,
+		songClearEntries      = songClearEntries,
+		playthroughValEntries = playthroughValEntries,
+	}
+
+	local data = evaluateFromCache(snapCache, achCatalog, buildWatchers == true, not requirePlaythrough)
+	if scopeObj and data then
+		M._snapCache = snapCache
+	end
+	return data
 end
 
 local function mergeClearedKeys(builtinSongs, songClears, songCompByTag)
@@ -1115,27 +1325,20 @@ local function mergeClearedKeys(builtinSongs, songClears, songCompByTag)
 	M._knownClearedCount = count
 end
 
-function M.EnsureWatchers()
-	if M._watchersReady and is_valid(M._watchedScopeObj) and get_addr(M._watchedScopeObj) == M._watchedScopeAddr then
-		return true
-	end
-	resetWatchers()
-
-	local builtinSongs = getBuiltinSongs()
-	local data = collectLiveData(builtinSongs, M._builtinKeySet, true)
-	if not data then
-		return false
-	end
-
+local function seedWatchersFromData(builtinSongs, data)
 	mergeClearedKeys(builtinSongs, data.songClears, data.songCompByTag)
 
 	-- 1. Seed unlock watchers (achievements + cur<=2 purchasables/challenges)
 	local unlockWatchers = {}
-	for i = 1, #data.watchedAchs do
-		unlockWatchers[#unlockWatchers + 1] = data.watchedAchs[i]
+	if data.watchedAchs then
+		for i = 1, #data.watchedAchs do
+			unlockWatchers[#unlockWatchers + 1] = data.watchedAchs[i]
+		end
 	end
-	for i = 1, #data.watchedPurchasables do
-		unlockWatchers[#unlockWatchers + 1] = data.watchedPurchasables[i]
+	if data.watchedPurchasables then
+		for i = 1, #data.watchedPurchasables do
+			unlockWatchers[#unlockWatchers + 1] = data.watchedPurchasables[i]
+		end
 	end
 
 	-- 2. Seed milestone watchers (active/unlocked abilities + Enemy/Boss totals)
@@ -1143,7 +1346,7 @@ function M.EnsureWatchers()
 	local handledAbility = {}
 	local function addAbilityWatch(tag, label, milestones)
 		local ac   = data.abilityCounters[tag]
-		local objs = data.abilityObjs[tag]
+		local objs = data.abilityObjs and data.abilityObjs[tag]
 		if not objs then return end
 		if is_valid(objs.ActivationCounter) then
 			local cur = (ac and ac.ActivationCounter) or 0
@@ -1186,7 +1389,7 @@ function M.EnsureWatchers()
 	end
 
 	local function addCounterWatch(tag, label, milestones)
-		local obj = data.valObjs[tag]
+		local obj = data.valObjs and data.valObjs[tag]
 		if not is_valid(obj) then return end
 		local okC, cur = pcall(call_get_current_state, obj)
 		if not okC or type(cur) ~= "number" then return end
@@ -1206,14 +1409,14 @@ function M.EnsureWatchers()
 		if prim and (prim.target or 0) > 1 and not prim.unit and prim.tag then
 			local obj = nil
 			if startsWith(prim.tag, "Progression.AbilityCounter.") then
-				local objs = data.abilityObjs[prim.tag]
+				local objs = data.abilityObjs and data.abilityObjs[prim.tag]
 				if objs then
 					local k = (prim.normInner and prim.normInner ~= "" and objs[prim.normInner])
 						and prim.normInner or "ActivationCounter"
 					obj = objs[k]
 				end
 			else
-				obj = data.valObjs[prim.tag]
+				obj = data.valObjs and data.valObjs[prim.tag]
 			end
 			if is_valid(obj) then
 				local okC, cur = pcall(call_get_current_state, obj)
@@ -1238,13 +1441,125 @@ function M.EnsureWatchers()
 
 	log.info(string.format("[progression] watchers ready (unlocks=%d, progress=%d, milestones=%d, cleared=%d/%d)",
 		#unlockWatchers, #progressWatchers, #milestoneWatchers, M._knownClearedCount, #builtinSongs))
+end
+
+-- Advance one staggered PRE_GAME discovery step (at most 1 FindAllOf per tick).
+-- Returns true when complete, false while in progress, or nil if Playthrough scope is not loaded yet.
+function M.StepDiscovery()
+	if not M.NeedsRefresh() then
+		M._discovery = nil
+		return true
+	end
+
+	local d = M._discovery
+	if not d then
+		d = { step = M.HasBuiltinSongs() and "scopes" or "songs" }
+		M._discovery = d
+	end
+
+	if d.step == "songs" then
+		local list = getBuiltinSongs()
+		if #list == 0 then
+			M._discovery = nil
+			return nil
+		end
+		d.step = "scopes"
+		return false
+	elseif d.step == "scopes" then
+		local builtinSongs = M._builtinSongs or {}
+		local builtinKeySet = M._builtinKeySet
+		if not next(builtinKeySet) then
+			for i = 1, #builtinSongs do builtinKeySet[builtinSongs[i].key] = true end
+		end
+		local scopesByAddr, scopeObj, scopeAddr = scanScopes(builtinSongs, builtinKeySet)
+		if not scopeObj then
+			M._discovery = nil
+			return nil
+		end
+		if M._watchedScopeAddr ~= nil and scopeAddr ~= M._watchedScopeAddr then
+			invalidateAllCaches()
+			d = { step = "abilities" }
+			M._discovery = d
+		else
+			d.step = "abilities"
+		end
+		d.scopesByAddr = scopesByAddr
+		d.scopeObj = scopeObj
+		d.scopeAddr = scopeAddr
+		return false
+	elseif d.step == "abilities" then
+		d.abilityEntries = scanAbilityCounters(d.scopesByAddr)
+		d.step = "songcomps"
+		return false
+	elseif d.step == "songcomps" then
+		d.songCompEntries = scanPlaythroughTaggedObjects("PagodaProgressionSongCompletion", d.scopesByAddr)
+		d.step = "collections"
+		return false
+	elseif d.step == "collections" then
+		d.collectionEntries = scanPlaythroughTaggedObjects("PagodaProgressionCollection", d.scopesByAddr)
+		d.step = "values"
+		return false
+	elseif d.step == "values" then
+		d.songClearEntries, d.playthroughValEntries = scanProgressionValues(d.scopesByAddr)
+		d.step = "achievements"
+		return false
+	elseif d.step == "achievements" then
+		if M._achCatalog then
+			d.achCatalog = M._achCatalog
+			d.step = "finalize"
+		else
+			d.achCatalog = getAchCatalog()
+			d.step = "finalize"
+			return false
+		end
+	end
+
+	if d.step == "finalize" then
+		local snapCache = {
+			scopeObj              = d.scopeObj,
+			scopeAddr             = d.scopeAddr,
+			abilityEntries        = d.abilityEntries,
+			songCompEntries       = d.songCompEntries,
+			collectionEntries     = d.collectionEntries,
+			songClearEntries      = d.songClearEntries,
+			playthroughValEntries = d.playthroughValEntries,
+		}
+		M._discovery = nil
+		local data = evaluateFromCache(snapCache, d.achCatalog, true, false)
+		if not data then
+			clearScopeCaches()
+			return nil
+		end
+		M._snapCache = snapCache
+		seedWatchersFromData(M._builtinSongs or {}, data)
+		return true
+	end
+
+	return false
+end
+
+function M.EnsureWatchers()
+	if not M.NeedsRefresh() then
+		return true
+	end
+	M._discovery = nil
+	if M._watchedScopeObj ~= nil then
+		checkWatchedScopeValid()
+	end
+
+	local builtinSongs = getBuiltinSongs()
+	local data = collectLiveData(builtinSongs, M._builtinKeySet, true, true)
+	if not data then
+		return false
+	end
+
+	seedWatchersFromData(builtinSongs, data)
 	return true
 end
 
 function M.PollToasts(forceAll)
 	if not M._watchersReady then return nil end
-	if not is_valid(M._watchedScopeObj) or get_addr(M._watchedScopeObj) ~= M._watchedScopeAddr then
-		resetWatchers()
+	if not checkWatchedScopeValid() then
 		return nil
 	end
 
@@ -1343,7 +1658,22 @@ function M.Snapshot()
 		for i = 1, #builtinSongs do builtinKeySet[builtinSongs[i].key] = true end
 	end
 
-	local data = collectLiveData(builtinSongs, builtinKeySet, false)
+	if M._watchedScopeObj ~= nil then
+		checkWatchedScopeValid()
+	end
+
+	local data = nil
+	if M._snapCache then
+		local achCatalog = getAchCatalog()
+		data = evaluateFromCache(M._snapCache, achCatalog, false, false)
+		if not data then
+			clearScopeCaches()
+		end
+	end
+	if not data then
+		M._discovery = nil
+		data = collectLiveData(builtinSongs, builtinKeySet, false, false)
+	end
 	local visibleUnlocks = data.visibleUnlocks
 
 	for i = 1, #visibleUnlocks do

@@ -281,11 +281,19 @@ local function renderPage3(vBox, snap)
 	})
 end
 
+local function call_is_valid(w)
+	return w:IsValid()
+end
+
+local function call_remove_from_parent(w)
+	if w:IsValid() then
+		w:RemoveFromParent()
+	end
+end
+
 function M.Show(page)
 	if M.widget then
-		pcall(function()
-			if M.widget:IsValid() then M.widget:RemoveFromParent() end
-		end)
+		pcall(call_remove_from_parent, M.widget)
 	end
 	M.widget = nil
 
@@ -322,9 +330,7 @@ end
 
 function M.Hide()
 	if M.widget then
-		pcall(function()
-			if M.widget:IsValid() then M.widget:RemoveFromParent() end
-		end)
+		pcall(call_remove_from_parent, M.widget)
 	end
 	M.widget = nil
 	M.page = 0
@@ -333,7 +339,7 @@ end
 
 function M.IsShowing()
 	if not M.widget then return false end
-	local ok, valid = pcall(function() return M.widget:IsValid() end)
+	local ok, valid = pcall(call_is_valid, M.widget)
 	return ok and valid == true
 end
 

@@ -49,7 +49,10 @@ M._lastTrans = nil
 M._gameMode = nil
 M._songOffset = 0   -- per-song lyric offset (sec): + = lyrics earlier
 M._offsetReadout = 0
-M._lastMetaSig = nil
+M._sigUid = nil
+M._sigPath = nil
+M._sigName = nil
+M._sigMode = nil
 M._resolvedMetaKey = nil
 
 local is_indexable = hud_utils.is_indexable
@@ -62,9 +65,32 @@ local function call_get_timeline_position(subsys)
   return subsys:GetTimelinePosition()
 end
 
+local function clear_meta_sig()
+  M._sigUid = nil
+  M._sigPath = nil
+  M._sigName = nil
+  M._sigMode = nil
+end
+
+local function sync_meta_sig(state, mode)
+  if not state then
+    clear_meta_sig()
+    return false
+  end
+  local uid  = state.SongUniqueID or ""
+  local path = state.AssetPath or ""
+  local name = state.SongName or ""
+  local m    = mode or ""
+  if uid ~= M._sigUid or path ~= M._sigPath or name ~= M._sigName or m ~= M._sigMode then
+    M._sigUid, M._sigPath, M._sigName, M._sigMode = uid, path, name, m
+    return true
+  end
+  return false
+end
+
 function M.ClearCache()
   game_handles.ClearAll()
-  M._lastMetaSig = nil
+  clear_meta_sig()
   M._resolvedMetaKey = nil
 end
 
@@ -72,10 +98,6 @@ function M.EnsureUI()
   if not lyrics_hud.IsValid() then
     lyrics_hud.Create()
   end
-end
-
-local function make_meta_sig(state)
-  return tostring(state.SongUniqueID or "") .. "|" .. tostring(state.AssetPath or "") .. "|" .. tostring(state.SongName or "") .. "|" .. tostring(game_handles.GetGameMode() or "")
 end
 
 function M.OnSongStart(state)
@@ -94,7 +116,8 @@ function M.OnSongStart(state)
   M._offsetReadout = 0
   M._lastMarkedCur = nil
 
-  M._lastMetaSig = state and make_meta_sig(state) or nil
+  local mode = game_handles.GetGameMode()
+  sync_meta_sig(state, mode)
   if resolver.IsPlaceholderSong(state) then
     lyrics_hud.Hide()
     perf.End("lyrics_load", t0)
@@ -110,7 +133,6 @@ function M.OnSongStart(state)
     return
   end
 
-  local mode = game_handles.GetGameMode()
   M._songKey = info.key
   M._gameMode = mode
 
@@ -203,7 +225,7 @@ function M.OnWorldChanged()
   M._active = false
   M._notice = 0
   M._lastMarkedCur = nil
-  M._lastMetaSig = nil
+  clear_meta_sig()
   M._resolvedMetaKey = nil
   M._songKey = nil
   M._loadedStem = nil
@@ -223,9 +245,7 @@ function M.Tick(state)
   -- Only re-resolve song key when underlying metadata actually changed
   state = state or _G.__SessionAggAccuracy
   if state then
-    local sig = make_meta_sig(state)
-    if sig ~= M._lastMetaSig then
-      M._lastMetaSig = sig
+    if sync_meta_sig(state, game_handles.GetGameMode()) then
       if resolver.IsPlaceholderSong(state) then
         M._resolvedMetaKey = nil
         if M._active then
@@ -351,36 +371,40 @@ local function handleSong(elem, acc)
   pcall(function()
     local song = elem
     pcall(function() if song and is_indexable(song) and song.get then song = song:get() end end)   -- unwrap wrapped element
-    if not song or not is_indexable(song) or not song:IsValid() then return end
+    if not game_handles.IsValidObj(song) then return end
     local full = song:GetFullName()
     if not full or full:find("Default__") then return end   -- skip the class-default object
     acc.seen = acc.seen + 1
     local st = { SongName = song.SongName:ToString(), AssetPath = full,
                  SongUniqueID = song:GetImportedSongUniqueID() }
     pcall(function() st.SongIsImported = song.bImportedSong end)
-    pcall(function() st.SongLengthSec = song.SongLengthSec end)
-    pcall(function()
-      local pb = song.PerformedBy
-      local first = hud_utils.GetFirstTArrayElement(pb)
-      if first ~= nil then
-        st.SongArtist = (type(first) == "userdata" and is_indexable(first) and first.ToString and first:ToString()) or tostring(first)
-      end
-    end)
     local fmodEvent = ""
-    pcall(function()
-      local ev = song.FMODEvent
-      if game_handles.IsValidObj(ev) then
-        local evFull = ev:GetFullName()
-        if type(evFull) == "string" and evFull ~= "" then
-          local short = evFull:match("([^.]+)$")
-          fmodEvent = (short and short ~= "") and short or evFull
+    if acc.wantManifest then
+      pcall(function() st.SongLengthSec = song.SongLengthSec end)
+      pcall(function()
+        local pb = song.PerformedBy
+        local first = hud_utils.GetFirstTArrayElement(pb)
+        if first ~= nil then
+          st.SongArtist = (type(first) == "userdata" and is_indexable(first) and first.ToString and first:ToString()) or tostring(first)
         end
-      end
-    end)
+      end)
+      pcall(function()
+        local ev = song.FMODEvent
+        if game_handles.IsValidObj(ev) then
+          local evFull = ev:GetFullName()
+          if type(evFull) == "string" and evFull ~= "" then
+            local short = evFull:match("([^.]+)$")
+            fmodEvent = (short and short ~= "") and short or evFull
+          end
+        end
+      end)
+    end
     local info = resolver.Resolve(st)
     if info and info.key then
-      info.fmodEvent = fmodEvent
-      acc.manifest[#acc.manifest + 1] = info   -- record EVERY song into the manifest (no per-song queue)
+      if acc.manifest then
+        info.fmodEvent = fmodEvent
+        acc.manifest[#acc.manifest + 1] = info   -- record EVERY song into the manifest (no per-song queue)
+      end
       if acc.builtinSongs and not info.isImported then
         local uiVis = 1
         pcall(function() uiVis = song.UIVisibility end)
@@ -407,7 +431,12 @@ local function handleSong(elem, acc)
 end
 
 function M.DumpCatalogManifest()
-  if not M.enabled then return 0 end
+  local dumpManifest = M.enabled and (cfg.LYRICS_DUMP_CATALOG ~= false)
+  local needBuiltin = progression_handler
+    and progression_handler.HasBuiltinSongs
+    and not progression_handler.HasBuiltinSongs()
+  if not dumpManifest and not needBuiltin then return 0 end
+
   local t0 = perf.Begin()
   perf.Count("findAllOf", 1)
   local cats = FindAllOf("PagodaSongCatalogSubsystem")
@@ -416,11 +445,16 @@ function M.DumpCatalogManifest()
     return nil
   end
   local sub = cats[1]
-  if not sub or not is_indexable(sub) then
+  if not game_handles.IsValidObj(sub) then
     perf.End("catalog_dump", t0)
     return nil
   end
-  local acc = { seen = 0, manifest = {}, builtinSongs = {} }
+  local acc = {
+    seen = 0,
+    wantManifest = dumpManifest,
+    manifest = dumpManifest and {} or nil,
+    builtinSongs = {},
+  }
   -- Iterate the backing SongAssets TArray property first; GetAllSongs() returns a by-value TArray temp buffer
   local arr = nil
   pcall(function() arr = sub.SongAssets end)
@@ -438,13 +472,19 @@ function M.DumpCatalogManifest()
     perf.End("catalog_dump", t0)
     return nil   -- catalog not populated with real songs yet -> caller retries
   end
-  perf.Count("diskWrite", 1)
-  pcall(function() store.WriteCatalog(acc.manifest) end)   -- full current-catalog snapshot for dadtool
+  if dumpManifest and acc.manifest then
+    perf.Count("diskWrite", 1)
+    pcall(function() store.WriteCatalog(acc.manifest) end)   -- full current-catalog snapshot for dadtool
+  end
   if progression_handler and #acc.builtinSongs > 0 then
     pcall(progression_handler.SetBuiltinSongs, acc.builtinSongs)
   end
   perf.End("catalog_dump", t0)
-  log.info(string.format("[lyrics] catalog manifest: %d songs dumped for dadtool-importer", #acc.manifest))
+  if dumpManifest and acc.manifest then
+    log.info(string.format("[lyrics] catalog manifest: %d songs dumped for dadtool-importer", #acc.manifest))
+  elseif #acc.builtinSongs > 0 then
+    log.info(string.format("[progression] cached %d built-in songs from catalog", #acc.builtinSongs))
+  end
   return acc.seen
 end
 

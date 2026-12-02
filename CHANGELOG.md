@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Cached Playthrough `F4` Progression Snapshot & Staggered Boot Scans (`handlers/progression_handler.lua`, `main.lua`, `lyrics/lyrics_handler.lua`, `imgui/progress_hud.lua`)**:
+  - Cached resolved Playthrough `UObject*` handles (`PagodaProgressionScope`, `AbilityCounter`, `SongCompletion`, `Collection`, `Value`) and immutable `Definition.StateDefs` requirement specs per scope so repeated `F4` opens validate pointers via static `pcall(call_is_valid, obj)` and read live state directly with zero `FindAllOf` scans and zero inline closures.
+  - Unconditionally invalidated scope/handle caches on `M._watchedScopeObj` address changes, `ReceiveEndPlay`, `ResetPlayerAttributesForRespawn`, and world transitions (while keeping `bUseUObjectArrayCache = false`).
+  - Staggered boot/hub progression discovery (`progression_handler.StepDiscovery()`) to at most one `FindAllOf` per `PRE_GAME` tick, prevented same-tick co-scheduling with `DumpCatalogManifest()`, and populated `progression_handler.SetBuiltinSongs()` from the catalog scan independently of `LYRICS_ENABLED` to eliminate duplicate `PagodaSongCatalogSubsystem` scans.
+- **Hidden/Paused Tracker HUD `ToFText` Skip (`handlers/hud_handler.lua`)**: Evaluated tracker visibility (`IsTrackerVisible and not isSongPaused()`) before calling `in_game_progress_hud.Update()` in `SyncInGame()` and refreshed immediately when `F3` toggles the tracker back ON in `UpdateModStatus()`, eliminating idle `ToFText`/`SetText` calls while keeping `combat_stats.Poll()`/`Accumulate()` running unconditionally.
+- **Zero-Allocation `20 Hz` Lyrics Metadata Check (`lyrics/lyrics_handler.lua`)**: Replaced `make_meta_sig()` pipe-delimited string concatenation in `Tick()` with direct scalar field comparisons (`SongUniqueID`, `AssetPath`, `SongName`, `GetGameMode()`), preserving mode-override and asset-swap detection with zero per-tick string allocations.
+
 ## [0.4.45] - 2026-11-30
 
 ### New Features — Optional English Translation Subtitles (`<stem>.en.lrc`)
