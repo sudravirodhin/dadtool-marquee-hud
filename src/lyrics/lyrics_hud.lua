@@ -17,6 +17,7 @@ M._active = true
 M._lastCur, M._lastTrans, M._lastNext = nil, nil, nil
 M._vis = nil      -- cached widget visibility — avoids widget:GetVisibility(), which throws on UE4SS v4.0.0
 M._transVis = nil -- cached Lyrics_Trans visibility
+M._nextVis = nil  -- cached Lyrics_Next visibility
 M._opacity = nil
 
 local function call_set_justification(tb, j)
@@ -31,12 +32,29 @@ local function call_set_visibility(w, vis)
   w:SetVisibility(vis)
 end
 
+local function call_set_slot_padding(tb, pad)
+  if not (tb and tb:IsValid()) then return end
+  local sl = tb.Slot
+  if sl and sl:IsValid() then
+    sl:SetPadding(pad)
+  end
+end
+
 local function set_trans_vis(v)
   if M._transVis == v then return end
   if M.transText and M.transText:IsValid() then
     M._transVis = v
     perf.Count("setVis", 1)
     pcall(call_set_visibility, M.transText, v)
+  end
+end
+
+local function set_next_vis(v)
+  if M._nextVis == v then return end
+  if M.nextText and M.nextText:IsValid() then
+    M._nextVis = v
+    perf.Count("setVis", 1)
+    pcall(call_set_visibility, M.nextText, v)
   end
 end
 
@@ -47,8 +65,8 @@ function M.Create()
 
   local canvas = umg_factory.CreateCanvas(hud.WidgetTree, "LyricsCanvas")
   local border = umg_factory.CreateBorder(canvas, "LyricsBorder", {
-    brushColor = hud_utils.FLinearColor(0, 0, 0, 0.28),
-    padding = { Left = 18, Top = 6, Right = 18, Bottom = 6 },
+    brushColor = hud_utils.FLinearColor(0, 0, 0, cfg.LYRICS_BG_ALPHA or 0.52),
+    padding = { Left = 22, Top = 8, Right = 22, Bottom = 8 },
     noAutoAdd = true,
   })
   local vBox = umg_factory.CreateVerticalBox(border, "LyricsVBox")
@@ -62,13 +80,13 @@ function M.Create()
     outline = { size = 2, color = hud_utils.FLinearColor(0, 0, 0, 1) },
   })
   local trans = umg_factory.CreateTextBlock(vBox, "Lyrics_Trans", {
-    size = cfg.LYRICS_TRANS_FONT_SIZE or 14,
+    size = cfg.LYRICS_TRANS_FONT_SIZE or 16,
     text = "",
-    color = hud_utils.FSlateColor(0.82, 0.92, 1.0, 0.88),
-    skew = 0.12,
-    shadowOffset = { X = 1, Y = 1 },
+    color = hud_utils.FSlateColor(1.0, 0.94, 0.74, 0.96),
+    skew = 0,
+    shadowOffset = { X = 1.5, Y = 1.5 },
     shadowColor = hud_utils.FLinearColor(0, 0, 0, 1),
-    outline = { size = 1, color = hud_utils.FLinearColor(0, 0, 0, 1) },
+    outline = { size = 2, color = hud_utils.FLinearColor(0, 0, 0, 1) },
   })
   local nxt = umg_factory.CreateTextBlock(vBox, "Lyrics_Next", {
     size = cfg.LYRICS_NEXT_FONT_SIZE or 13,
@@ -82,13 +100,20 @@ function M.Create()
   pcall(call_set_justification, cur, 1)
   pcall(call_set_justification, trans, 1)
   pcall(call_set_justification, nxt, 1)
+  local rowPad = { Left = 0, Top = 3, Right = 0, Bottom = 0 }
+  pcall(call_set_slot_padding, trans, rowPad)
+  pcall(call_set_slot_padding, nxt, rowPad)
   if trans and trans:IsValid() then
     pcall(call_set_visibility, trans, hud_utils.Visibility.COLLAPSED)
   end
+  if nxt and nxt:IsValid() then
+    pcall(call_set_visibility, nxt, hud_utils.Visibility.COLLAPSED)
+  end
 
   M.curText, M.transText, M.nextText = cur, trans, nxt
-  M._lastTrans = ""
+  M._lastTrans, M._lastNext = "", ""
   M._transVis = hud_utils.Visibility.COLLAPSED
+  M._nextVis  = hud_utils.Visibility.COLLAPSED
   umg_factory.ApplyAlignment(canvas, border, cfg.LYRICS_ALIGNMENT or "bottom",
     { X = cfg.LYRICS_POS_X or 0, Y = cfg.LYRICS_POS_Y or -70 })
 
@@ -127,7 +152,8 @@ end
 
 function M.Hide()
   set_trans_vis(hud_utils.Visibility.COLLAPSED)
-  M._lastTrans = ""
+  set_next_vis(hud_utils.Visibility.COLLAPSED)
+  M._lastTrans, M._lastNext = "", ""
   M.SetVisibility(hud_utils.Visibility.HIDDEN)
 end
 
@@ -144,6 +170,7 @@ function M.Destroy()
   M._lastCur, M._lastTrans, M._lastNext = nil, nil, nil
   M._vis = nil
   M._transVis = nil
+  M._nextVis = nil
   M._opacity = nil
 end
 
@@ -161,10 +188,13 @@ local function update_cur_text(cur)
 end
 
 local function update_next_text(nxt)
-  if M.nextText:IsValid() then
+  if not (M.nextText and M.nextText:IsValid()) then return end
+  if nxt ~= "" then
     perf.Count("setText", 1)
     M.nextText:SetText(umg_factory.ToFText(nxt))
-    M.nextText:SetVisibility((nxt ~= "") and hud_utils.Visibility.VISIBLE or hud_utils.Visibility.COLLAPSED)
+    set_next_vis(hud_utils.Visibility.VISIBLE)
+  else
+    set_next_vis(hud_utils.Visibility.COLLAPSED)
   end
 end
 
@@ -226,14 +256,6 @@ local function show_notice_cur(text)
   end
 end
 
-local function show_notice_next()
-  if M.nextText and M.nextText:IsValid() then
-    perf.Count("setText", 1)
-    M.nextText:SetText(umg_factory.ToFText(""))
-    M.nextText:SetVisibility(hud_utils.Visibility.COLLAPSED)
-  end
-end
-
 -- Show a transient message on the bar (e.g. "lyrics not found"); the fade is driven
 -- externally by the handler via SetOpacity().
 function M.ShowNotice(text)
@@ -241,9 +263,9 @@ function M.ShowNotice(text)
   if not (M.curText and M.nextText) then return end
   M.SetOpacity(1)
   pcall(show_notice_cur, text)
-  pcall(show_notice_next)
   set_trans_vis(hud_utils.Visibility.COLLAPSED)
-  M._lastCur, M._lastTrans, M._lastNext = nil, "", nil
+  set_next_vis(hud_utils.Visibility.COLLAPSED)
+  M._lastCur, M._lastTrans, M._lastNext = nil, "", ""
   M.SetVisibility(hud_utils.Visibility.HITTESTINVISIBLE)
 end
 

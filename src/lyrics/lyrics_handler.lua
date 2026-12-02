@@ -41,14 +41,33 @@ M._active = false   -- a song WITH lyrics is currently loaded
 -- "lyrics not found" notice: hold at full, then fade out (counted in Tick ticks)
 local NOTICE_HOLD = cfg.LYRICS_NOTICE_HOLD_TICKS or 28
 local NOTICE_FADE = cfg.LYRICS_NOTICE_FADE_TICKS or 18
+
+local TRANS_MODES = { "sub", "en_top", "replace", "off" }
+local TRANS_MODE_LABELS = {
+  sub     = "sub (orig + EN)",
+  en_top  = "EN top",
+  replace = "replace (EN)",
+  off     = "off",
+}
+
+local function normalizeTransMode(m)
+  if type(m) == "string" and TRANS_MODE_LABELS[m] then return m end
+  return "sub"
+end
+
 M._notice = 0   -- remaining notice ticks (hold+fade); 0 = inactive
 M._songKey = nil
 M._loadedStem = nil  -- actual LRC filename stem loaded ("<key>.<mode>" or "<key>")
 M._transStem = nil   -- translation sidecar stem loaded ("<loadedStem>" or "<key>")
+M._transMode = normalizeTransMode(cfg.LYRICS_TRANSLATION_MODE)
+M._transChecked = false
+M._lineCount = 0
 M._lastTrans = nil
 M._gameMode = nil
 M._songOffset = 0   -- per-song lyric offset (sec): + = lyrics earlier
-M._offsetReadout = 0
+M._readoutText = nil
+M._readoutEmptyText = nil
+M._readoutTicks = 0
 M._sigUid = nil
 M._sigPath = nil
 M._sigName = nil
@@ -100,6 +119,28 @@ function M.EnsureUI()
   end
 end
 
+local function buildTransOpts()
+  return {
+    maxChars = cfg.LYRICS_TRANS_MAX_CHARS,
+    minDur   = cfg.LYRICS_TRANS_MIN_DUR_SEC,
+    maxCps   = cfg.LYRICS_TRANS_MAX_CPS,
+  }
+end
+
+local function loadTranslationIfNeeded(loadedStem, key, totalLines)
+  M._transChecked = true
+  if not loadedStem or loadedStem == "" then return 0, 0 end
+  perf.Count("diskRead", 1)
+  local transText, transStem = store.LoadTranslationLrc(loadedStem, key)
+  if not transText then return 0, 0 end
+  local transParsed = lrc.parse(transText)
+  M._transStem = transStem
+  local matchedTrans, skippedRapid = engine.AttachTranslations(transParsed, buildTransOpts())
+  log.info(string.format("[lyrics] loaded translation %s.en.lrc (%d/%d lines matched, %d rapid-skipped, mode=%s)",
+    tostring(M._transStem), matchedTrans or 0, totalLines or 0, skippedRapid or 0, tostring(M._transMode)))
+  return matchedTrans, skippedRapid
+end
+
 function M.OnSongStart(state)
   if not M.enabled then return end
   local t0 = perf.Begin()
@@ -110,10 +151,14 @@ function M.OnSongStart(state)
   M._songKey = nil
   M._loadedStem = nil
   M._transStem = nil
+  M._transChecked = false
+  M._lineCount = 0
   M._lastTrans = nil
   M._gameMode = nil
   M._songOffset = 0
-  M._offsetReadout = 0
+  M._readoutText = nil
+  M._readoutEmptyText = nil
+  M._readoutTicks = 0
   M._lastMarkedCur = nil
 
   local mode = game_handles.GetGameMode()
@@ -153,17 +198,8 @@ function M.OnSongStart(state)
 
   local parsed = text and lrc.parse(text) or nil
   if parsed and #parsed.lines > 0 then
-    local transMode = cfg.LYRICS_TRANSLATION_MODE or "sub"
-    local transParsed = nil
-    if transMode ~= "off" then
-      perf.Count("diskRead", 1)
-      local transText, transStem = store.LoadTranslationLrc(M._loadedStem, info.key)
-      if transText then
-        transParsed = lrc.parse(transText)
-        M._transStem = transStem
-      end
-    end
-    local matchedTrans = engine.Load(parsed, transParsed)
+    engine.Load(parsed)
+    M._lineCount = #parsed.lines
     M._active = true
     M.EnsureUI()                    -- create the bar now that there's something to show
     lyrics_hud.SetActive(true)
@@ -184,9 +220,8 @@ function M.OnSongStart(state)
     end
     log.info(string.format("[lyrics] loaded %d lines for '%s' (key=%s, mode=%s, lrc=%s.lrc)",
       #parsed.lines, tostring(info.title), tostring(info.key), tostring(mode or "none"), tostring(M._loadedStem)))
-    if transParsed then
-      log.info(string.format("[lyrics] loaded translation %s.en.lrc (%d/%d lines matched, mode=%s)",
-        tostring(M._transStem), matchedTrans or 0, #parsed.lines, tostring(transMode)))
+    if M._transMode ~= "off" then
+      loadTranslationIfNeeded(M._loadedStem, info.key, M._lineCount)
     end
     perf.End("lyrics_load", t0)
     return
@@ -215,7 +250,12 @@ function M.OnSongEnd()
   M._notice = 0
   M._lastMarkedCur = nil
   M._transStem = nil
+  M._transChecked = false
+  M._lineCount = 0
   M._lastTrans = nil
+  M._readoutText = nil
+  M._readoutEmptyText = nil
+  M._readoutTicks = 0
   lyrics_hud.Hide()   -- HIDE not destroy: reuse the bar across songs to avoid create/destroy churn
                       -- (avoids rebuilding the bar every song); GC'd on map change anyway
 end
@@ -230,7 +270,12 @@ function M.OnWorldChanged()
   M._songKey = nil
   M._loadedStem = nil
   M._transStem = nil
+  M._transChecked = false
+  M._lineCount = 0
   M._lastTrans = nil
+  M._readoutText = nil
+  M._readoutEmptyText = nil
+  M._readoutTicks = 0
   M._gameMode = nil
   lyrics_hud.Destroy()
 end
@@ -306,27 +351,40 @@ function M.Tick(state)
   end
 
   local pos = rawPos + (cfg.LYRICS_OFFSET_SEC or 0) + (M._songOffset or 0)
-  local cur, nxt, _, trans, nextTrans = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC)
+  local cur, nxt, _, trans, nextTrans, subTrans = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC)
 
-  local tMode = cfg.LYRICS_TRANSLATION_MODE or "sub"
-  if tMode == "replace" then
+  local tMode = M._transMode or "sub"
+  if tMode == "sub" then
+    if subTrans and subTrans ~= "" then
+      trans = subTrans
+      if cfg.LYRICS_HIDE_NEXT_ON_TRANS ~= false then
+        nxt = ""
+      end
+    else
+      trans = ""
+    end
+  elseif tMode == "en_top" then
+    if subTrans and subTrans ~= "" then
+      nxt = cur or ""
+      cur = subTrans
+    end
+    trans = ""
+  elseif tMode == "replace" then
     cur = (trans and trans ~= "") and trans or cur
     nxt = (nextTrans and nextTrans ~= "") and nextTrans or nxt
     trans = ""
-  elseif tMode == "off" then
+  else -- "off"
     trans = ""
-  else
-    trans = trans or ""
   end
 
-  -- brief on-screen readout right after a nudge
-  if M._offsetReadout and M._offsetReadout > 0 then
-    M._offsetReadout = M._offsetReadout - 1
+  -- brief non-blocking on-screen readout after F9/F10/F11 or Shift+F2
+  if M._readoutTicks and M._readoutTicks > 0 then
+    M._readoutTicks = M._readoutTicks - 1
     if cur == nil or cur == "" then
-      cur = string.format("lyric offset %+.1fs", M._songOffset or 0)
+      cur = M._readoutEmptyText or M._readoutText
       trans = ""
-    else
-      nxt = string.format("[offset %+.1fs]", M._songOffset or 0)
+    elseif M._readoutText and M._readoutText ~= "" then
+      nxt = M._readoutText
     end
   end
 
@@ -343,13 +401,37 @@ function M.Tick(state)
   return rawPos
 end
 
+-- Live cycle through translation modes ("sub" -> "en_top" -> "replace" -> "off").
+function M.CycleTranslationMode()
+  local curIdx = 1
+  for i = 1, #TRANS_MODES do
+    if TRANS_MODES[i] == M._transMode then
+      curIdx = i
+      break
+    end
+  end
+  local nextMode = TRANS_MODES[(curIdx % #TRANS_MODES) + 1]
+  M._transMode = nextMode
+  if M._active and nextMode ~= "off" and not M._transChecked then
+    loadTranslationIfNeeded(M._loadedStem or M._songKey, M._songKey, M._lineCount)
+  end
+  local label = TRANS_MODE_LABELS[nextMode] or nextMode
+  M._readoutText = string.format("[translations: %s]", label)
+  M._readoutEmptyText = string.format("♪ translations: %s", label)
+  M._readoutTicks = 30
+  log.info(string.format("[lyrics] translation mode -> %s (%s)", tostring(nextMode), label))
+  return nextMode
+end
+
 -- Live per-song lyric-sync calibration (saved to <loadedStem>.offset: <key>.<mode>.offset or <key>.offset).
 function M.NudgeOffset(delta)
   local stem = M._loadedStem or M._songKey
   if not stem or stem == "" then return end
   M._songOffset = (M._songOffset or 0) + delta
   store.SaveOffset(stem, M._songOffset)
-  M._offsetReadout = 30
+  M._readoutText = string.format("[offset %+.1fs]", M._songOffset or 0)
+  M._readoutEmptyText = string.format("lyric offset %+.1fs", M._songOffset or 0)
+  M._readoutTicks = 30
   log.info(string.format("[lyrics] offset %s = %+.2fs", stem, M._songOffset))
 end
 
@@ -358,7 +440,9 @@ function M.ResetOffset()
   if not stem or stem == "" then return end
   M._songOffset = 0
   store.SaveOffset(stem, 0)
-  M._offsetReadout = 30
+  M._readoutText = "[offset +0.0s]"
+  M._readoutEmptyText = "lyric offset +0.0s"
+  M._readoutTicks = 30
   log.info("[lyrics] offset reset for " .. tostring(stem))
 end
 

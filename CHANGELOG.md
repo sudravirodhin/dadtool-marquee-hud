@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.47] - 2026-12-02
+
+### Translation Readability & Combat Comfort
+- **Strict 2-line height budget (`config.lua`, `lyrics/lyrics_handler.lua`)**: Added `LYRICS_HIDE_NEXT_ON_TRANS = true` so default `"sub"` mode shows `Original (20pt white)` + `English (16pt upright warm cream-gold)` on translated cues while collapsing `Next`, eliminating 2↔3 row height jumping across bilingual tracks.
+- **Live mode hotkey (`main.lua`, `lyrics/lyrics_handler.lua`)**: Bound **`Shift + F2`** (`BindGameThreadModifiedKey` using exact modifier-key equality so bare `F2` is never triggered) to cycle `"sub"` → `"en_top"` (hero English on top + muted original below) → `"replace"` → `"off"` mid-song with a non-blocking status readout and lazy `.en.lrc` attachment (`lyrics_engine.AttachTranslations`).
+- **Combat typography, backdrop & visibility cache (`lyrics/lyrics_hud.lua`, `config.lua`)**: Styled `Lyrics_Trans` as upright `16pt` (`skew = 0`) warm cream-gold `(1.0, 0.94, 0.74, 0.96)` with `2px` black outline and `Top = 3` row padding over a darker `LYRICS_BG_ALPHA = 0.52` backdrop pill; added Lua visibility caching (`M._nextVis`) for `Lyrics_Next` to skip empty `ToFText("")` allocations.
+- **Load-time outlier guardrails (`utils/hud_utils.lua`, `lyrics/lyrics_engine.lua`, `config.lua`)**: Added UTF-8 word-boundary truncation `hud_utils.ClipWords(s, n)` (`LYRICS_TRANS_MAX_CHARS = 64`) plus a secondary-subtitle flash filter (`LYRICS_TRANS_MIN_DUR_SEC = 0.75`, `LYRICS_TRANS_MAX_CPS = 40`) in `"sub"`/`"en_top"` while keeping full clamped lines for `"replace"`.
+- **Diagnostics & Docs (`main.lua`, `README.md`)**: Added `trans` and `transMode` fields to `F5` diagnostics and documented `Shift + F2` and all comfort settings in `README.md`.
+
 ## [0.4.46] - 2026-12-02
 
 ### Changed

@@ -401,8 +401,19 @@ local function BindGameThreadKey(key, fn)
 	end)
 end
 
+local function BindGameThreadModifiedKey(key, mods, fn)
+	RegisterKeyBind(key, mods, function()
+		ExecuteInGameThread(fn)
+	end)
+end
+
 BindGameThreadKey(Key.F2, function()
 	if lyrics_handler then lyrics_handler.Toggle() end
+end)
+BindGameThreadModifiedKey(Key.F2, { ModifierKey.SHIFT }, function()
+	if lyrics_handler and lyrics_handler.CycleTranslationMode then
+		lyrics_handler.CycleTranslationMode()
+	end
 end)
 -- live per-song lyric-sync nudge (saved per song): F9 earlier, F10 later, F11 reset
 BindGameThreadKey(Key.F9, function()
@@ -451,9 +462,11 @@ BindGameThreadKey(Key.F5, function()
 	end
 	local lKey = lyrics_handler and lyrics_handler._songKey or nil
 	local lStem = lyrics_handler and lyrics_handler._loadedStem or nil
+	local lTransMode = lyrics_handler and lyrics_handler._transMode or nil
+	local lTransStem = lyrics_handler and lyrics_handler._transStem or nil
 	local lOff = lyrics_handler and lyrics_handler._songOffset or 0
-	log.info(string_format("  Mode: %s | LyricsKey: %s (lrc=%s, offset=%+.2fs) | TimelinePos: %s",
-		tostring(mode), tostring(lKey), tostring(lStem), tonumber(lOff) or 0,
+	log.info(string_format("  Mode: %s | LyricsKey: %s (lrc=%s, trans=%s[%s], offset=%+.2fs) | TimelinePos: %s",
+		tostring(mode), tostring(lKey), tostring(lStem), tostring(lTransStem or "none"), tostring(lTransMode), tonumber(lOff) or 0,
 		timelinePos and string_format("%.2fs", timelinePos) or "nil"))
 
 	if state.CachedPB then

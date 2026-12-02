@@ -86,6 +86,36 @@ function M.Clip(s, n)
 	return s:sub(1, cut) .. "…"
 end
 
+-- Word-boundary UTF-8 display truncation (used once at lyric load time so long lines
+-- trim cleanly between words without invalidating UTF-8).
+function M.ClipWords(s, n)
+	s = tostring(s or "")
+	if not n or n <= 0 then return "" end
+	if not (utf8 and utf8.len and utf8.offset) then
+		return M.Clip(s, n)
+	end
+	local len = utf8.len(s)
+	if not len then
+		return M.Clip(s, n)
+	end
+	if len <= n then return s end
+	local byteEnd = utf8.offset(s, n)
+	if not byteEnd or byteEnd <= 1 then
+		return M.Clip(s, n)
+	end
+	local head = s:sub(1, byteEnd - 1)
+	local minSpace = math.floor(#head * 0.65)
+	local lastSpace = head:match(".*()%s+")
+	if lastSpace and lastSpace >= minSpace and lastSpace > 1 then
+		head = head:sub(1, lastSpace - 1)
+	end
+	head = head:gsub("[%s,;:%-]+$", "")
+	if head == "" then
+		return M.Clip(s, n)
+	end
+	return head .. "…"
+end
+
 local function _call_is_valid(obj)
 	return obj:IsValid()
 end

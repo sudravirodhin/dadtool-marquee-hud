@@ -17,7 +17,7 @@
 
 **Marquee** is a lightweight, read-only HUD and synced-lyrics mod for *Dead as Disco*. It adds a drift-free karaoke lyrics bar, a minimal live Personal Best / PB Delta / BPM overlay, a post-song score-share breakdown, persistent 20-level progression, a Career Stats panel, and built-in Hitch Autopsy diagnostics.
 
-> ✅ **Status — `v0.4.46` (Latest).** Built on the verified `v0.4.44` runtime baseline tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Story boss fights, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
+> ✅ **Status — `v0.4.47` (Latest).** Built on the verified `v0.4.44` runtime baseline tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Story boss fights, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
 
 ## Screenshots
 
@@ -92,6 +92,7 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 | Key | Action |
 |---|---|
 | **F2** | Toggle synced lyrics on / off |
+| **Shift + F2** | Cycle translation mode (`sub` → `en_top` → `replace` → `off`) |
 | **F3** | Toggle the live tracker HUD on / off |
 | **F4** | Cycle the Progress & Unlocks panel (Built-In Songs → Unlocks & Milestones → Ability & Enemy Counters → Close) |
 | **F5** | Log current song, score, PB, and profiler debug summary |
@@ -113,8 +114,13 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 | `LYRICS_ALIGNMENT` | `"top"` | Screen anchor for the lyrics bar (`"top"`, `"bottom"`, `"center"`, etc.). |
 | `LYRICS_OFFSET_SEC` | `0.0` | Global lyric timing offset in seconds (per-song nudges stack on top). |
 | `LYRICS_FONT_SIZE` | `20` | Active lyric line font size (`LYRICS_NEXT_FONT_SIZE = 13` for upcoming preview). |
-| `LYRICS_TRANS_FONT_SIZE` | `14` | Optional English translation subtitle font size (`.en.lrc` sidecars). |
-| `LYRICS_TRANSLATION_MODE` | `"sub"` | Translation display: `"sub"` (under original), `"replace"` (English when present), or `"off"`. |
+| `LYRICS_TRANS_FONT_SIZE` | `16` | Optional English translation subtitle font size (`.en.lrc` sidecars). |
+| `LYRICS_BG_ALPHA` | `0.52` | Translucent dark backdrop opacity behind the lyrics pill (`0.0`–`1.0`). |
+| `LYRICS_TRANSLATION_MODE` | `"sub"` | Translation display: `"sub"` (orig + EN), `"en_top"` (EN + orig), `"replace"` (EN only), or `"off"`. |
+| `LYRICS_HIDE_NEXT_ON_TRANS` | `true` | Hide upcoming line preview while showing a translation (caps bar at 2 rows). |
+| `LYRICS_TRANS_MAX_CHARS` | `64` | Word-boundary clamp for overly wide translation cues (`0` = unlimited). |
+| `LYRICS_TRANS_MIN_DUR_SEC` | `0.75` | Skip secondary subtitle flashes shorter than `N` sec (`0` = off). |
+| `LYRICS_TRANS_MAX_CPS` | `40` | Skip secondary subtitle flashes exceeding `N` chars/sec (`0` = off). |
 | `LYRICS_NEXT_PREVIEW_MAX_SEC` | `10` | Hide upcoming lyric preview when `>N` sec away (prevents spoiling across instrumentals/loops; `0` = unlimited). |
 | `LYRICS_DUMP_CATALOG` | `true` | Dump `_catalog.jsonl` at boot for `dadtool-importer` lyric generation. |
 | `LYRICS_DISABLE_ON_CHALLENGES` | `false` | Skip lyrics on challenge/infinite maps if desired. |

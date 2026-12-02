@@ -1,7 +1,7 @@
 local cfg = {}
 
 -- ~version (bump MARQUEE_VERSION on releases; UE4SS_VERSION updated when the loader is swapped)
-cfg.MARQUEE_VERSION = "0.4.46"
+cfg.MARQUEE_VERSION = "0.4.47"
 cfg.UE4SS_VERSION = "4.0.0-rc1-custom"
 
 -- ~log
@@ -36,8 +36,13 @@ cfg.LYRICS_POS_X = 0               -- horizontal nudge (px)
 cfg.LYRICS_POS_Y = 112             -- offset from anchor edge (+ = down from top; 112 clears native top-center boss health bars at 1080p)
 cfg.LYRICS_FONT_SIZE = 20          -- current line
 cfg.LYRICS_NEXT_FONT_SIZE = 13     -- upcoming line preview
-cfg.LYRICS_TRANS_FONT_SIZE = 14        -- optional English translation subtitle (.en.lrc)
-cfg.LYRICS_TRANSLATION_MODE = "sub"    -- "sub" = original + English below, "replace" = English when present, "off" = ignore .en.lrc
+cfg.LYRICS_TRANS_FONT_SIZE = 16    -- optional English translation subtitle (.en.lrc)
+cfg.LYRICS_BG_ALPHA = 0.52         -- translucent dark pill opacity behind lyrics (0.0-1.0)
+cfg.LYRICS_TRANSLATION_MODE = "sub" -- "sub" (orig + EN), "en_top" (EN + orig), "replace" (EN only), "off"
+cfg.LYRICS_HIDE_NEXT_ON_TRANS = true -- hide upcoming preview when a translation is shown (strict 2-line cap, no height bounce)
+cfg.LYRICS_TRANS_MAX_CHARS = 64    -- word-boundary clamp for overly wide translation lines (0 = unlimited)
+cfg.LYRICS_TRANS_MIN_DUR_SEC = 0.75 -- suppress secondary subtitle flashes shorter than N sec (0 = off)
+cfg.LYRICS_TRANS_MAX_CPS = 40      -- suppress secondary subtitles exceeding N chars/sec (0 = off)
 cfg.LYRICS_NEXT_PREVIEW_MAX_SEC = 10 -- hide upcoming preview when >N sec away (avoids spoiling across instrumentals/loops; 0 = unlimited)
 cfg.LYRICS_SHOW_NOTICE = true      -- brief "lyrics not found" message at song start when none cached
 cfg.LYRICS_NOTICE_HOLD_TICKS = 28  -- ticks held at full before fading (~1.7s at 60ms)
