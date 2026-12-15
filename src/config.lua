@@ -1,8 +1,8 @@
 local cfg = {}
 
 -- ~version (bump MARQUEE_VERSION on releases; UE4SS_VERSION updated when the loader is swapped)
-cfg.MARQUEE_VERSION = "0.4.47"
-cfg.UE4SS_VERSION = "4.0.0-rc1-custom"
+cfg.MARQUEE_VERSION = "0.5.0"
+cfg.UE4SS_VERSION = "4.0.0-exp-69732ea2"
 
 -- ~log
 cfg.LOG_LEVEL = "info"
@@ -44,6 +44,7 @@ cfg.LYRICS_TRANS_MAX_CHARS = 64    -- word-boundary clamp for overly wide transl
 cfg.LYRICS_TRANS_MIN_DUR_SEC = 0.75 -- suppress secondary subtitle flashes shorter than N sec (0 = off)
 cfg.LYRICS_TRANS_MAX_CPS = 40      -- suppress secondary subtitles exceeding N chars/sec (0 = off)
 cfg.LYRICS_NEXT_PREVIEW_MAX_SEC = 10 -- hide upcoming preview when >N sec away (avoids spoiling across instrumentals/loops; 0 = unlimited)
+cfg.LYRICS_MAX_LINE_SEC = 8          -- hide active lyric line after N sec with no new line (clears trailing outro/instrumental lines; 0 = unlimited)
 cfg.LYRICS_SHOW_NOTICE = true      -- brief "lyrics not found" message at song start when none cached
 cfg.LYRICS_NOTICE_HOLD_TICKS = 28  -- ticks held at full before fading (~1.7s at 60ms)
 cfg.LYRICS_NOTICE_FADE_TICKS = 18  -- ticks spent fading out (~1.1s)

@@ -93,7 +93,9 @@ end
 -- Returns currentText, nextText, currentIndex, transText, nextTransText, subTransText for tSec (seconds).
 -- When maxPreviewSec > 0, suppresses nextText if the next line is blank or more than
 -- maxPreviewSec away (prevents spoiling upcoming sections across instrumentals/loops).
-function M.At(tSec, maxPreviewSec)
+-- When maxLineSec > 0, hides the active line (and translation) after maxLineSec elapsed
+-- with no newer line (clears trailing outro/instrumental lines).
+function M.At(tSec, maxPreviewSec, maxLineSec)
   if count == 0 then return nil, nil, 0, "", "", "" end
   tSec = tSec or 0
 
@@ -110,6 +112,11 @@ function M.At(tSec, maxPreviewSec)
   local cur = curLine and curLine.text or nil
   local trans = (curLine and curLine.trans) or ""
   local subTrans = (curLine and curLine.subTrans) or ""
+  if curLine and type(maxLineSec) == "number" and maxLineSec > 0 and (tSec - curLine.t) > maxLineSec then
+    cur = nil
+    trans = ""
+    subTrans = ""
+  end
   local nxt, nextTrans = "", ""
   if cursor < count then
     local nextLine = lines[cursor + 1]

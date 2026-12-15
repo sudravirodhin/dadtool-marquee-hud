@@ -1,11 +1,12 @@
-# UE4SS & UE 5.7 Limits, Threading & Crash Matrix
-Sources: `RE-UE4SS` (`bdef46ff`, 2 local patches, 48 behind), `Unreal` (`efceb28`), `LuaRaw` (5.4.7), `LuaMadeSimple`, `UE4SS-settings.ini`, `UE4SS.log`.
+# UE4SS & UE 5.8 Limits, Threading & Crash Matrix
+Sources: `RE-UE4SS` (`69732ea2`, 0 local patches), `Unreal` (`d4c0e0b2`), `LuaRaw` (5.4.7), `LuaMadeSimple`, `UE4SS-settings.ini`, `UE4SS.log`.
 
 ## 1. Runtime Baseline (`UE4SS-settings.ini`)
-- **Build**: UE 5.7.4 | Lua 5.4.7 (`LUA_COMPILE_AS_CPP=OFF`, `LuaRaw/CMakeLists.txt:7`) -> C `longjmp` (`ldo.c:72`) skips C++ dtors on `luaL_error`.
-- **Local C++ Patches (`2`)**: `Signatures.cpp` (`"ByteProperty"` for `VerifyFNameConstructor` instead of `"bCanBeDamaged"`), `UnrealInitializer.cpp` (`200ms` retry sleep in `DoScan`).
+- **Build**: UE 5.8.4 (`CL-37209`, `buildid 27311835`) | Lua 5.4.7 (`LUA_COMPILE_AS_CPP=OFF`, `LuaRaw/CMakeLists.txt:7`) -> C `longjmp` (`ldo.c:72`) skips C++ dtors on `luaL_error`.
+- **Local C++ Patches (`0`)**: Both `"ByteProperty"` `VerifyFNameConstructor` (`Signatures.cpp`) and `DoScan` retry sleep (`UnrealInitializer.cpp`) are upstream in `69732ea2` / `d4c0e0b2`.
 - **`bUseUObjectArrayCache=false` (MUST KEEP FALSE)**: `true` enables unlocked `GlobalObjectCache` (`ClassListener.cpp:15-98`) -> GC delete vs lookup AV.
-- **INI / Boot**: `GuiConsoleEnabled=0`, `GraphicsAPI=dx11`, `ConsoleEnabled=1`, `HookAActorTick=0`, `HookGameViewportClientTick=0`, `HookEngineTick=1`, `HookUObjectProcessEvent=1`, `AssetLoading=80`, `DefaultGT=EngineTick`, `RenderMode=ExternalThread` (`SettingsManager.hpp:83`). `FName_Constructor.lua` verifies on attempt #1 (`"ByteProperty"`). `StaticConstructObject.lua` must stay unique (`0x15F9A70` only; 8-thread scanner races ambiguous AOBs).
+- **INI / Boot**: `GuiConsoleEnabled=0`, `GraphicsAPI=dx11`, `ConsoleEnabled=1`, `HookAActorTick=0`, `HookGameViewportClientTick=0`, `HookEngineTick=1`, `HookUObjectProcessEvent=1`, `MaxMemoryUsageDuringAssetLoading=80`, `DefaultExecuteInGameThreadMethod=EngineTick`, `RenderMode=ExternalThread`, `EnableHotReloadSystem=0`, `SecondsToScanBeforeGivingUp=30`, `MajorVersion=5`, `MinorVersion=8`. All Phase 2 PS scans pass on attempt #1 (`~536ms`); `HashTables` (`Murmur64`) self-test passes (`8,893` classes).
+- **Lua Signature Override (`1`)**: `UE4SS_Signatures/ProcessLocalScriptFunction.lua` (`RVA 0x16D9260` = `ProcessInternal + 0xF0`) bypasses `UnrealInitializer.cpp:1387`'s `CallCount == 3` heuristic, which misses UE 5.8.4's MSVC tail-call `JMP` from `ProcessInternal` and otherwise hooks `UFunction::GetReturnProperty` (`RVA 0x15E5570`), causing an immediate `LoadMap` AV (`0xC0000005`).
 
 ## 2. Hard Limits
 |Domain|Low / Floor|High / Cap|C++ Ref|
@@ -14,7 +15,7 @@ Sources: `RE-UE4SS` (`bdef46ff`, 2 local patches, 48 behind), `Unreal` (`efceb28
 |Lua VM/GC|`45` stack (`MIN=20`), `8KB` step|Stack `1M`, `CCALLS=200`, `UPVAL=255`, tbl `2^31`/`2^30`, str `<=40B`; **`GCSenteratomic` STW**|`lstate.h:145`;`llimits.h:255`;`ltable.c:46`;`lgc.c:1606`|
 |`UFunction`|`0B` / `0` out|**`0x200` (512B) UNCHECKED buf**; `255` args (exact); **10 out UNCHECKED** + leaks ref|`LuaUFunction.hpp:18,31`;`LuaUFunction.cpp:15`;`LuaUObject.cpp:139-219`|
 |Keys/Queues|`5ms` sleep (**`0ms` spin** paused)|Keys `0..255`; `ModifierKey[19]` **UNCHECKED**; `UE4SSProgram` `5`/5ms; GT queues uncapped; `UnregHook<=INT32_MAX`; ID `2^45`|`KeyDef.hpp:13,304`;`UE4SSProgram.cpp:1098-1160`;`LuaMod.cpp:1574,1765,3690,7071`|
-|Pools/UE5.7|Chunk `65,536`|`uestringpool`/`lua_functions` permanent; `FName` `1023B` (`8192×65536`, `FName(idx)` u32); `TArray`/`TMap`/`FString` `INT32_MAX`; `LockGUObjectArray` NO-OP|`UObjectArray.hpp:72`;`UObjectArray.cpp:313`;`NameTypes.hpp:154-175`;`String.hpp:598`|
+|Pools/UE5.8|Chunk `65,536`|`uestringpool`/`lua_functions` permanent; `FName` `1023B` (`8192×65536`, `FName(idx)` u32); `TArray`/`TMap`/`FString` `INT32_MAX`; `LockGUObjectArray` NO-OP|`UObjectArray.hpp:72`;`UObjectArray.cpp:313`;`NameTypes.hpp:154-175`;`String.hpp:598`|
 
 ## 3. Threading & Locking (Single Shared `G(L)` Per Mod)
 `m_lua`, `MainThread` (`m_main_lua`), `AsyncThread` (`m_async_lua`), lazy `m_hook_lua` share ONE `global_State*` (`LuaMod.cpp:690,753-836`; `LuaMadeSimple.cpp:1004`). Global `lua_lock` uses ONE static `CRITICAL_SECTION` (`luauser.c:4-40`), deleted on ANY `lua_close`; `lua_gettop/type/to*` omit `lua_lock`.

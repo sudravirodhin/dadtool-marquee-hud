@@ -1,13 +1,13 @@
 # Marquee Codebase Index (Auto-Generated)
 
-Updated: 2026-12-02 08:51 UTC | 25 `.lua` files | 7,461L / 244,122B (~61,030 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
+Updated: 2026-12-15 19:04 UTC | 25 `.lua` files | 7,469L / 244,624B (~61,156 tok) | Refresh: `python disco-tracker/tools/refresh_cache.py`
 
 ## 1. Module Inventory (`disco-tracker/src/`)
 
 | Module | L | Deps | Exports (`fn:Line`) |
 |---|---:|---|---|
 |`combat/combat_stats.lua`|327|log,config,game_handles,hud_utils,perf|Poll:69,SyncFraction:104,Accumulate:113,AvgSync:179,ReadMoveScores:217,ReadMaxCombo:256,ReadStars:265,CaptureFinal:274,Reset:302,ClearCache:317,RecordHit:321|
-|`config.lua`|93|-|-|
+|`config.lua`|94|-|-|
 |`handlers/history_handler.lua`|192|json,log,perf|LoadHistory:67,SaveHistory:88,GetPB:132,UpdateBestRun:144|
 |`handlers/hud_handler.lua`|195|config,combat_stats,in_game_progress_hud,results_hud,status_indicator_hud,hud_utils,game_handles,perf|IsHubWorld:25,IsNonGameplayWorld:30,ClearCache:60,EnsureUI:65,HideResultsUI:77,SetState:84,SyncPreGame:117,SyncInGame:147,Sync:169,UpdateModStatus:177,RefreshLevel:185|
 |`handlers/progression_handler.lua`|1763|game_handles,hud_utils,lyrics_resolver,perf,log|HasBuiltinSongs:314,SetBuiltinSongs:373,RecordCompletion:381,InvalidateCache:876,IsDiscoveryActive:883,NeedsRefresh:887,StepDiscovery:1448,EnsureWatchers:1541,PollToasts:1560,Snapshot:1652|
@@ -19,7 +19,7 @@ Updated: 2026-12-02 08:51 UTC | 25 `.lua` files | 7,461L / 244,122B (~61,030 tok
 |`imgui/toast_hud.lua`|218|umg_factory,hud_utils,perf|Hide:151,Destroy:155,OnWorldChanged:169,Push:176,Tick:183|
 |`leveling/leveling.lua`|186|json,log,config,hud_utils,perf,history_handler|Title:35,LevelColor:41,LevelForXp:50,Progress:59,SeedFromHistory:110,Get:126,XpForRun:143,AwardForRun:150|
 |`lyrics/lrc.lua`|60|-|parse:20|
-|`lyrics/lyrics_engine.lua`|126|hud_utils|AttachTranslations:15,Load:78,Clear:85,HasLyrics:89,At:96|
+|`lyrics/lyrics_engine.lua`|133|hud_utils|AttachTranslations:15,Load:78,Clear:85,HasLyrics:89,At:98|
 |`lyrics/lyrics_handler.lua`|582|log,config,lyrics_resolver,lyrics_store,lrc,lyrics_engine,lyrics_hud,hud_handler,hud_utils,game_handles,perf|ClearCache:110,EnsureUI:116,OnSongStart:144,OnSongEnd:247,OnWorldChanged:263,Tick:283,CycleTranslationMode:405,NudgeOffset:427,ResetOffset:438,DumpCatalogManifest:517,Toggle:575|
 |`lyrics/lyrics_hud.lua`|287|umg_factory,hud_utils,config,perf|Create:61,SetVisibility:145,Hide:153,Destroy:162,SetActive:177,Update:212,SetOpacity:243,ShowNotice:261,IsAlive:272,IsValid:278|
 |`lyrics/lyrics_resolver.lua`|84|-|ParseArtistTitle:13,IsPlaceholderSong:45,Resolve:59|

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+### Unreal Engine 5.8.4 Support & Lyric Line Auto-Expiry
+- **Unreal Engine 5.8.4 Support (`buildid 27311835` / `CL-37209`)**: Bundled fresh upstream `RE-UE4SS` `69732ea2` (`UEPseudo` `d4c0e0b2`, `0` local C++ patches — both `"ByteProperty"` `FName` verification and `DoScan` retry sleep are now upstream), tuned `UE4SS-settings.ini` (`MajorVersion = 5`, `MinorVersion = 8`, `bUseUObjectArrayCache = false`, `HashTables` `Murmur64`), and added `UE4SS_Signatures/ProcessLocalScriptFunction.lua` (`RVA 0x16D9260`) to override UE4SS's `CallCount == 3` heuristic broken by UE `5.8.4`'s MSVC tail-call `JMP` from `ProcessInternal`.
+- **Verified Live on UE 5.8.4**: Verified end-to-end across Startup, Main Menu, The Encore hub, Infinite Disco gameplay, synced lyrics, Results HUD, PB/XP leveling, and `F4`/`F6` overlays (**0 crashes**, **0 Lua errors**, **0.17ms** avg tick across `4,270` ticks, **0** slow events across hot `lyrics_tick`/`hud_draw`/`combat_poll`/`lyrics_draw` stages, **321 songs** cataloged including **45** playable built-in tracks with *Jingle Bells*).
+- **Lyric Line Auto-Expiry (`config.lua`, `lyrics/lyrics_engine.lua`, `lyrics/lyrics_handler.lua`)**: Added `LYRICS_MAX_LINE_SEC = 8` (`0` = unlimited) so active lyric lines and translations automatically clear after `8` seconds with no newer line, hiding the lyrics pill (`Visibility.HIDDEN`) on trailing song outros and long instrumental breaks with zero per-tick allocations.
+- **Clean-Install Upgrade Note (from `v0.4.x` / UE `5.7.4`)**: Remove old `dwmapi.dll` and `ue4ss/` (preserving `ue4ss/Mods/Marquee/Scripts/data/` if keeping PB history, XP profile, and local `.lrc`/`.offset` files) before extracting `Marquee-v0.5.0.zip` so stale `MinorVersion = 7` configs and UE `5.7.4` signatures do not remain.
+
 ## [0.4.47] - 2026-12-02
 
 ### Translation Readability & Combat Comfort

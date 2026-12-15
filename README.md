@@ -17,7 +17,7 @@
 
 **Marquee** is a lightweight, read-only HUD and synced-lyrics mod for *Dead as Disco*. It adds a drift-free karaoke lyrics bar, a minimal live Personal Best / PB Delta / BPM overlay, a post-song score-share breakdown, persistent 20-level progression, a Career Stats panel, and built-in Hitch Autopsy diagnostics.
 
-> ✅ **Status — `v0.4.47` (Latest).** Built on the verified `v0.4.44` runtime baseline tested on the November 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, UE 5.7.4) across Startup, Main Menu, The Encore hub, Story boss fights, Infinite Disco, and UTF-8 song imports (**0 crashes**, **~0.10ms average tick**, **0 post-boot slow Marquee ticks**, **319 songs** cataloged).
+> ✅ **Status — `v0.5.0` (Latest).** Verified live on the December 2026 Steam build (`PagodaSteam-Win64-Shipping.exe`, **UE 5.8.4**, `buildid 27311835` / `CL-37209`) across Startup, Main Menu, The Encore hub, Infinite Disco gameplay, synced lyrics, Results HUD, PB/XP leveling, and `F4`/`F6` overlays (**0 crashes**, **0 Lua errors**, **0.17ms** average tick over `4,270` ticks, **0** slow events across hot HUD/lyrics/combat stages, **321 songs** cataloged including **45 playable built-in tracks**).
 
 ## Screenshots
 
@@ -30,16 +30,16 @@
 | *Live synced karaoke bar + minimal bottom-left telemetry in Infinite Disco* | *`F6` Career Stats with full UTF-8 title support and quiet hub status badge* |
 | **`F4` Progress (Page 1) — Built-In Songs** | **`F4` Progress (Page 3) — Ability & Enemy Counters** |
 | ![Marquee F4 Built-In Songs completion checklist overlay](docs/screenshots/marquee-f4-builtin-songs.jpg) | ![Marquee F4 Ability and Enemy Counters overlay in The Encore hub](docs/screenshots/marquee-f4-ability-counters.jpg) |
-| *44-track spoiler-free completion checklist with play counts and star ratings* | *Core moves, spoiler-free boss & special abilities, and enemy defeat tallies* |
+| *45-track spoiler-free completion checklist with play counts and star ratings* | *Core moves, spoiler-free boss & special abilities, and enemy defeat tallies* |
 
 ## Features
 
-- **Synced lyrics** — a karaoke bar that tracks the game's live audio playhead so lines stay drift-free through pauses and restarts, with live per-song timing nudges (`F9`/`F10`/`F11`) saved to disk and optional English translation subtitles (`<stem>.en.lrc` sidecars for bilingual/non-English tracks).
+- **Synced lyrics** — a karaoke bar that tracks the game's live audio playhead so lines stay drift-free through pauses and restarts, with live per-song timing nudges (`F9`/`F10`/`F11`) saved to disk, optional English translation subtitles (`<stem>.en.lrc` sidecars for bilingual/non-English tracks), and automatic line expiry (`LYRICS_MAX_LINE_SEC = 8`) so trailing outro/instrumental lines clear cleanly.
 - **DaD-native telemetry** — polls the game's own official combat tallies (Score, Max Combo, peak Multiplier, Stars) instead of hooking individual combat abilities or inventing hit-accuracy grades.
 - **Minimal live HUD** — a compact bottom-left glance showing your **Personal Best (PB)**, live **PB Delta** trajectory (`+`/`-`), and active song **BPM** without duplicating the game's native Combo, Fever, or Multiplier readouts.
 - **Post-song Performance Report** — a score-share breakdown by move category (% of run + compact totals), Stars earned, PB notifications, and a level-up hero panel.
 - **Career Progression & Stats (`F6`)** — 20 persistent levels and titles with XP matched 1-to-1 to your official score, plus an in-game Career Stats panel showing top scores and most-played tracks from local history.
-- **Progress & Unlocks (`F4`)** — spoiler-free built-in song completion checklist (`44` playable tracks), challenge & unlock progress, and all-time core moves, boss/special abilities, and enemy defeat counters, plus non-intrusive live toast alerts for new unlocks, milestones, and first-time song clears.
+- **Progress & Unlocks (`F4`)** — spoiler-free built-in song completion checklist (`45` playable tracks), challenge & unlock progress, and all-time core moves, boss/special abilities, and enemy defeat counters, plus non-intrusive live toast alerts for new unlocks, milestones, and first-time song clears.
 - **Hub status badge** — a quiet `"Marquee ON"` + current level indicator shown only in The Encore hub.
 - **Hitch Autopsy diagnostics (`F7` / `F8`)** — quiet-by-default per-stage timing, engine-call counters, and main-thread frame-gap attribution written to `Scripts/data/_hitch_autopsy.log` at song end or on demand (zero overhead when toggled off via `F7`).
 
@@ -56,11 +56,12 @@ Marquee originally started from **[DiscoTracker](https://github.com/lucashort7/d
 Marquee runs on **UE4SS** (Unreal Engine Scripting System). Three packages are published on the **[GitHub Releases page](https://github.com/sudravirodhin/dadtool-marquee-hud/releases)**:
 
 ### Option A: Full Bundle *(Recommended)*
-Includes the Marquee mod plus our custom-patched UE4SS loader configured for *Dead as Disco* (clean instant startup, tightened AOB signatures, `bUseUObjectArrayCache = false`, verified in-game).
+Includes the Marquee mod plus our UE `5.8.4`-verified UE4SS loader configured for *Dead as Disco* (`RE-UE4SS` `69732ea2`, `MinorVersion = 8`, `bUseUObjectArrayCache = false`, and `UE4SS_Signatures/ProcessLocalScriptFunction.lua` for UE `5.8.4` Shipping).
 
 1. Download **`Marquee-vX.Y.Z.zip`** from the Releases page.
-2. Extract its contents directly into `Dead as Disco/Pagoda/Binaries/Win64/` so that `dwmapi.dll` and the `ue4ss/` folder sit alongside `PagodaSteam-Win64-Shipping.exe`.
-3. Launch the game.
+2. **Upgrading from `v0.4.x` (UE `5.7.4`)?** First remove the old `dwmapi.dll` and `ue4ss/` folder from `Dead as Disco/Pagoda/Binaries/Win64/` (back up and restore `ue4ss/Mods/Marquee/Scripts/data/` if keeping your PB history, XP profile, and local `.lrc`/`.offset` files) so stale `MinorVersion = 7` configs and UE `5.7.4` signatures do not remain.
+3. Extract `Marquee-vX.Y.Z.zip` directly into `Dead as Disco/Pagoda/Binaries/Win64/` so that `dwmapi.dll` and the `ue4ss/` folder sit alongside `PagodaSteam-Win64-Shipping.exe`.
+4. Launch the game.
 
 ### Option B: Mod-Only Standalone
 Contains only the `Marquee` mod folder for dropping into an existing UE4SS installation.
@@ -70,7 +71,7 @@ Contains only the `Marquee` mod folder for dropping into an existing UE4SS insta
 3. Launch the game.
 
 > [!WARNING]
-> **Stability is only guaranteed with the Full Bundle (Option A).** Standard `upstream-ue4ss` builds are prone to native crashes on *Dead as Disco* (UE 5.7.4), including `UObjectArray` cache GC races, ambiguous startup signature scans, and hook faults. If you use Option B with your own UE4SS install, ensure `bUseUObjectArrayCache = false` is set in `UE4SS-settings.ini`.
+> **Stability is only guaranteed with the Full Bundle (Option A).** Standard `upstream-ue4ss` builds are prone to native crashes on *Dead as Disco* (UE `5.8.4`), including `UObjectArray` cache GC races and `ProcessInternal` tail-call `JMP` hooking faults inside `ProcessLocalScriptFunction`. If you use Option B with your own UE4SS install, ensure `bUseUObjectArrayCache = false` is set in `UE4SS-settings.ini` and include our `UE4SS_Signatures/ProcessLocalScriptFunction.lua` override.
 
 ### Option C: Custom UE4SS Binaries Only
 Just want our crash-patched UE4SS build for *Dead as Disco* without Marquee?
@@ -122,6 +123,7 @@ All keybinds are marshaled onto the Unreal GameThread for thread safety.
 | `LYRICS_TRANS_MIN_DUR_SEC` | `0.75` | Skip secondary subtitle flashes shorter than `N` sec (`0` = off). |
 | `LYRICS_TRANS_MAX_CPS` | `40` | Skip secondary subtitle flashes exceeding `N` chars/sec (`0` = off). |
 | `LYRICS_NEXT_PREVIEW_MAX_SEC` | `10` | Hide upcoming lyric preview when `>N` sec away (prevents spoiling across instrumentals/loops; `0` = unlimited). |
+| `LYRICS_MAX_LINE_SEC` | `8` | Hide active lyric line (and translation) after `N` sec with no newer line (clears trailing outro/instrumental lines; `0` = unlimited). |
 | `LYRICS_DUMP_CATALOG` | `true` | Dump `_catalog.jsonl` at boot for `dadtool-importer` lyric generation. |
 | `LYRICS_DISABLE_ON_CHALLENGES` | `false` | Skip lyrics on challenge/infinite maps if desired. |
 | `POLL_SYNC_IN_GAME` | `false` | Poll live Sync attributes during gameplay (still captured at song end). |

@@ -351,7 +351,7 @@ function M.Tick(state)
   end
 
   local pos = rawPos + (cfg.LYRICS_OFFSET_SEC or 0) + (M._songOffset or 0)
-  local cur, nxt, _, trans, nextTrans, subTrans = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC)
+  local cur, nxt, _, trans, nextTrans, subTrans = engine.At(pos, cfg.LYRICS_NEXT_PREVIEW_MAX_SEC, cfg.LYRICS_MAX_LINE_SEC)
 
   local tMode = M._transMode or "sub"
   if tMode == "sub" then
