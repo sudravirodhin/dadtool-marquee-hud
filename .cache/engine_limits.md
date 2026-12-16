@@ -2,7 +2,7 @@
 Sources: `RE-UE4SS` (`69732ea2`, 0 local patches), `Unreal` (`d4c0e0b2`), `LuaRaw` (5.4.7), `LuaMadeSimple`, `UE4SS-settings.ini`, `UE4SS.log`.
 
 ## 1. Runtime Baseline (`UE4SS-settings.ini`)
-- **Build**: UE 5.8.4 (`CL-37209`, `buildid 27311835`) | Lua 5.4.7 (`LUA_COMPILE_AS_CPP=OFF`, `LuaRaw/CMakeLists.txt:7`) -> C `longjmp` (`ldo.c:72`) skips C++ dtors on `luaL_error`.
+- **Build**: UE 5.8.4 (`CL-37485`, `buildid 27436973`; prior `CL-37209`, `27311835`) | Lua 5.4.7 (`LUA_COMPILE_AS_CPP=OFF`, `LuaRaw/CMakeLists.txt:7`) -> C `longjmp` (`ldo.c:72`) skips C++ dtors on `luaL_error`.
 - **Local C++ Patches (`0`)**: Both `"ByteProperty"` `VerifyFNameConstructor` (`Signatures.cpp`) and `DoScan` retry sleep (`UnrealInitializer.cpp`) are upstream in `69732ea2` / `d4c0e0b2`.
 - **`bUseUObjectArrayCache=false` (MUST KEEP FALSE)**: `true` enables unlocked `GlobalObjectCache` (`ClassListener.cpp:15-98`) -> GC delete vs lookup AV.
 - **INI / Boot**: `GuiConsoleEnabled=0`, `GraphicsAPI=dx11`, `ConsoleEnabled=1`, `HookAActorTick=0`, `HookGameViewportClientTick=0`, `HookEngineTick=1`, `HookUObjectProcessEvent=1`, `MaxMemoryUsageDuringAssetLoading=80`, `DefaultExecuteInGameThreadMethod=EngineTick`, `RenderMode=ExternalThread`, `EnableHotReloadSystem=0`, `SecondsToScanBeforeGivingUp=30`, `MajorVersion=5`, `MinorVersion=8`. All Phase 2 PS scans pass on attempt #1 (`~536ms`); `HashTables` (`Murmur64`) self-test passes (`8,893` classes).
